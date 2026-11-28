@@ -133,6 +133,8 @@ jobs:
           waitfile livetest-auto1.json 200 || true
           sleep 3
           xcrun simctl io "$UDID" screenshot "shots/23-auto-research-done.png"
+          waitfile auto-card.flag 10 && sleep 1
+          xcrun simctl io "$UDID" screenshot "shots/29-auto-research-team-card.png"
           cp "$DATA/Documents/livetest-auto1.json" shots/livetest-auto1.json || echo '{}' > shots/livetest-auto1.json
           cat shots/livetest-auto1.json
           # Task 2: planning + calculation, auto-start OFF (proposal card, then «ابدأ»)
@@ -141,11 +143,14 @@ jobs:
           xcrun simctl launch "$UDID" $BUNDLE -resetData YES -onboarded YES -liveTest YES -liveMode auto2 -lang ar -theme dark
           waitfile auto-proposed.flag 90 && sleep 2
           xcrun simctl io "$UDID" screenshot "shots/21-auto-proposal.png"
+          touch "$DATA/Documents/auto-go.flag"
           waitfile auto-running.flag 40 && sleep 8
           xcrun simctl io "$UDID" screenshot "shots/24-auto-planning-running.png"
           waitfile livetest-auto2.json 200 || true
           sleep 3
           xcrun simctl io "$UDID" screenshot "shots/25-auto-planning-done.png"
+          waitfile auto-card.flag 10 && sleep 1
+          xcrun simctl io "$UDID" screenshot "shots/30-auto-planning-team-card.png"
           cp "$DATA/Documents/livetest-auto2.json" shots/livetest-auto2.json || echo '{}' > shots/livetest-auto2.json
           cat shots/livetest-auto2.json
           shot 26-auto-new-chat 7 -demo YES -lang ar -screen autoNew

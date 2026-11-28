@@ -173,3 +173,16 @@ struct AutoModeTests {
         #expect(back.isAuto == false)
     }
 }
+
+struct MarkdownTableTests {
+    @Test func parsesPipeTable() {
+        let md = "قبل\n| البند | المبلغ |\n|---|---:|\n| السكن | 1200 |\n| الأكل | 750 |\nبعد"
+        let blocks = MarkdownParser.parse(md)
+        #expect(blocks.count == 3)
+        if case .table(let rows) = blocks[1] {
+            #expect(rows.count == 3)
+            #expect(rows[0] == ["البند", "المبلغ"])
+            #expect(rows[2] == ["الأكل", "750"])
+        } else { Issue.record("expected table") }
+    }
+}

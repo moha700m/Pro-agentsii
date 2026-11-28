@@ -162,7 +162,7 @@ enum LiveTest {
     /// Auto mode end-to-end: orchestrator plan -> team run -> synthesis, on two kinds of task.
     static func runAuto(_ store: AppStore, mode: String) async {
         let research = mode == "auto1"
-        for f in ["auto-proposed.flag", "auto-running.flag", "livetest-\(mode).json"] { try? FileManager.default.removeItem(at: docURL(f)) }
+        for f in ["auto-proposed.flag", "auto-running.flag", "auto-go.flag", "auto-card.flag", "livetest-\(mode).json"] { try? FileManager.default.removeItem(at: docURL(f)) }
         _ = DemoData.prepareLiveTest(into: store)
         store.conversations.removeAll()
         store.settings.autoStart = research          // research task starts on its own; planning task waits for «ابدأ»
@@ -187,7 +187,11 @@ enum LiveTest {
                 try? Data("1".utf8).write(to: docURL("auto-proposed.flag"))
             }
             if !research, let p, p.state == .proposed, !started, !store.running.contains(convID) {
-                try? await Task.sleep(nanoseconds: 6_000_000_000)   // leave time for the proposal screenshot
+                // Wait for CI to grab the proposal screenshot (it drops auto-go.flag), max ~30 s.
+                for _ in 0..<60 {
+                    if FileManager.default.fileExists(atPath: docURL("auto-go.flag").path) { break }
+                    try? await Task.sleep(nanoseconds: 500_000_000)
+                }
                 started = true
                 store.startAutoPlan(convID: convID, planMsgID: store.conversations.first { $0.id == convID }!.messages.first { $0.kind == "autoPlan" }!.id)
                 continue
@@ -212,5 +216,10 @@ enum LiveTest {
             "usage": ["in": store.settings.totalInputTokens, "out": store.settings.totalOutputTokens],
         ]
         try? JSON.data(dump).write(to: docURL("livetest-\(mode).json"))
+        // After the "final answer" screenshot, scroll back up to the team card for a second one.
+        try? await Task.sleep(nanoseconds: 7_000_000_000)
+        if let id = conv?.messages.first(where: { $0.kind == "autoPlan" })?.id { store.scrollTarget = id }
+        try? await Task.sleep(nanoseconds: 1_500_000_000)
+        try? Data("1".utf8).write(to: docURL("auto-card.flag"))
     }
 }

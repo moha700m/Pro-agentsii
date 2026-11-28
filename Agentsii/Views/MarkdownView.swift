@@ -8,6 +8,7 @@ enum MDBlock: Hashable {
     case code(String, String)
     case paragraph(String)
     case rule
+    case table([[String]])
 }
 
 enum MarkdownParser {
@@ -18,7 +19,21 @@ enum MarkdownParser {
         var codeLang = ""
         var codeLines: [String] = []
 
+        var tableRows: [[String]] = []
+
+        func flushTable() {
+            guard !tableRows.isEmpty else { return }
+            let width = tableRows.map(\.count).max() ?? 0
+            if tableRows.count >= 2, width >= 2 {
+                blocks.append(.table(tableRows.map { $0 + Array(repeating: "", count: width - $0.count) }))
+            } else {
+                for r in tableRows { blocks.append(.paragraph(r.joined(separator: " · "))) }
+            }
+            tableRows = []
+        }
+
         func flushParagraph() {
+            flushTable()
             if !paragraph.isEmpty { blocks.append(.paragraph(paragraph.joined(separator: "\n"))); paragraph = [] }
         }
 
@@ -37,6 +52,16 @@ enum MarkdownParser {
                 continue
             }
             if inCode { codeLines.append(line); continue }
+            if t.hasPrefix("|") && t.count > 1 {
+                if !paragraph.isEmpty { blocks.append(.paragraph(paragraph.joined(separator: "\n"))); paragraph = [] }
+                var cells = t.split(separator: "|", omittingEmptySubsequences: false).map { String($0).trimmed }
+                if cells.first == "" { cells.removeFirst() }
+                if cells.last == "" { cells.removeLast() }
+                let isSeparator = !cells.isEmpty && cells.allSatisfy { c in !c.isEmpty && c.allSatisfy { "-:".contains($0) } }
+                if !isSeparator { tableRows.append(cells) }
+                continue
+            }
+            flushTable()
             if t.isEmpty { flushParagraph(); continue }
             if t == "---" || t == "***" { flushParagraph(); blocks.append(.rule); continue }
             if t.hasPrefix("#") {
@@ -124,6 +149,8 @@ struct MarkdownView: View {
             CodeBlockView(language: lang, code: code, onPreview: onPreview)
         case .rule:
             Rectangle().fill(Palette.stroke).frame(height: 1)
+        case .table(let rows):
+            TableBlockView(rows: rows)
         }
     }
 }
@@ -169,5 +196,33 @@ struct CodeBlockView: View {
         .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
         .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(Palette.stroke, lineWidth: 0.75))
         .environment(\.layoutDirection, .leftToRight)
+    }
+}
+
+struct TableBlockView: View {
+    var rows: [[String]]
+
+    var body: some View {
+        Grid(alignment: .leading, horizontalSpacing: 0, verticalSpacing: 0) {
+            ForEach(Array(rows.enumerated()), id: \.offset) { i, row in
+                GridRow {
+                    ForEach(Array(row.enumerated()), id: \.offset) { _, cell in
+                        Text(MarkdownParser.inline(cell))
+                            .font(.plex(14, i == 0 ? .semibold : .regular))
+                            .foregroundStyle(i == 0 ? Palette.gold : Palette.text)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .padding(.horizontal, 10).padding(.vertical, 8)
+                    }
+                }
+                .background(i == 0 ? Palette.gold.opacity(0.08) : (i % 2 == 0 ? Palette.cardHi.opacity(0.6) : Color.clear))
+                if i < rows.count - 1 {
+                    Rectangle().fill(Palette.stroke.opacity(0.7)).frame(height: 0.5).gridCellUnsizedAxes(.horizontal)
+                }
+            }
+        }
+        .background(Palette.card)
+        .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(Palette.stroke, lineWidth: 0.75))
     }
 }

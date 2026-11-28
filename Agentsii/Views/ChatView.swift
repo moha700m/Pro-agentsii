@@ -56,7 +56,10 @@ struct ChatView: View {
                 .scrollDismissesKeyboard(.interactively)
                 .defaultScrollAnchor(.bottom)
                 .onChange(of: scrollSignature) { _, _ in
-                    proxy.scrollTo("bottom", anchor: .bottom)
+                    if store.scrollTarget == nil { proxy.scrollTo("bottom", anchor: .bottom) }
+                }
+                .onChange(of: store.scrollTarget) { _, target in
+                    if let target { withAnimation(Motion.soft) { proxy.scrollTo(target, anchor: .top) } }
                 }
                 .onAppear {
                     proxy.scrollTo("bottom", anchor: .bottom)

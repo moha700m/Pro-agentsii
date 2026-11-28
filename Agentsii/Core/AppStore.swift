@@ -20,6 +20,8 @@ final class AppStore {
     var selectedTab: AppTab = .chats
     var openConversationID: UUID?
     var running: Set<UUID> = []
+    /// Message the open chat should scroll to (used by CI screenshots).
+    var scrollTarget: UUID?
     var launchScreen: String?
     var toast: String?
 
