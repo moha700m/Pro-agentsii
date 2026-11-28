@@ -401,7 +401,7 @@ enum LLMClient {
         guard (200..<300).contains(status) else {
             throw LLMError(message: describeHTTPError(status: status, body: String(decoding: data, as: UTF8.self)), status: status)
         }
-        let obj = (try? JSONSerialization.jsonObject(with: data)) ?? [:]
+        let obj: Any = (try? JSONSerialization.jsonObject(with: data)) ?? [String: Any]()
         var ids: [String] = []
         if account.kind == .google, let d = obj as? [String: Any], let models = d["models"] as? [[String: Any]] {
             for m in models {

@@ -58,7 +58,7 @@ struct ToolTests {
     }
 
     @Test func duckDuckGoParsing() {
-        let html = #"<a rel="nofollow" class="result__a" href="//duckduckgo.com/l/?uddg=https%3A%2F%2Fexample.com%2Fa&rut=x">Example <b>A</b></a><a class="result__snippet" href="#">Snippet &amp; more</a>"#
+        let html = ##"<a rel="nofollow" class="result__a" href="//duckduckgo.com/l/?uddg=https%3A%2F%2Fexample.com%2Fa&rut=x">Example <b>A</b></a><a class="result__snippet" href="#">Snippet &amp; more</a>"##
         let r = ToolRuntime.parseDuckDuckGo(html)
         #expect(r.first?.url == "https://example.com/a")
         #expect(r.first?.title == "Example A")
