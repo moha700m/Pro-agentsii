@@ -14,10 +14,18 @@ export function runToUIStream({ messageId, startIndex = 0 }: { messageId: string
   return new TransformStream<RunStreamPart, UIMessageChunk>({
     start: (c) => { push(c, { type: "start", messageId }); push(c, { type: "start-step" }); },
     transform: (part, c) => {
-      if (part.type.startsWith("data-") || part.type === "message-metadata") return push(c, part as UIMessageChunk);
-      if (part.type === "error") return push(c, { type: "error", errorText: safeErrorText((part as { error?: unknown }).error) });
+      if (part.type === "message-metadata") return push(c, part as UIMessageChunk);
+      if (part.type.startsWith("data-")) {
+        push(c, part as UIMessageChunk);
+        // Close the step so a following model call's `reset-step` (retry hygiene) can't wipe this card.
+        push(c, { type: "finish-step" });
+        push(c, { type: "start-step" });
+        return;
+      }
+      // Model errors are reported once, localized, by the run's final `data-run-error` part.
+      if (part.type === "error") { console.warn("[run] model error", safeErrorText((part as { error?: unknown }).error)); return; }
       const t = part.type as string;
-      if (t === "start-step" || t === "finish-step" || t === "finish" || t === "start") return;
+      if (t === "finish" || t === "start") return;
       const chunk = toUIMessageChunk(part as ModelCallStreamPart);
       if (chunk) push(c, chunk);
     },

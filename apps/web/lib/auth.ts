@@ -21,7 +21,7 @@ export const auth = betterAuth({
     updateAge: 60 * 60 * 24,
     cookieCache: { enabled: true, maxAge: 5 * 60 },
   },
-  rateLimit: { enabled: true, window: 60, max: 30 },
+  rateLimit: { enabled: !env.testMode, window: 60, max: 30, customRules: { "/sign-in/email": { window: 60, max: 5 }, "/sign-up/email": { window: 60, max: 3 } } },
   advanced: { useSecureCookies: env.authUrl.startsWith("https://") },
   telemetry: { enabled: false },
   plugins: [nextCookies()],

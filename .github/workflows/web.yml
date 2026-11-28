@@ -34,6 +34,7 @@ jobs:
       BETTER_AUTH_URL: http://localhost:3000
       AGENTSII_KEK_ID: ci
       AGENTSII_ALLOW_PRIVATE_ENDPOINTS: "1"
+      AGENTSII_TEST_MODE: "1"
       NEXT_TELEMETRY_DISABLED: "1"
     steps:
       - uses: actions/checkout@v4
@@ -49,7 +50,7 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - name: Typecheck
         run: pnpm typecheck
-      - name: Unit tests (crypto, SSRF guard, registry)
+      - name: Unit tests (crypto, SSRF guard, registry, calculator, team planner)
         run: pnpm test
       - name: Migrate database (pgvector)
         run: pnpm db:migrate
@@ -64,6 +65,9 @@ jobs:
       - name: API smoke (auth → encrypted BYOK → SSE chat → persistence → isolation)
         working-directory: apps/web
         run: node e2e/api-smoke.mjs
+      - name: Agent smoke (tools, approval gate, resumable stream, auto-team, MCP, API tokens)
+        working-directory: apps/web
+        run: node e2e/agent-smoke.mjs
       - name: Install Playwright Chromium
         working-directory: apps/web
         run: pnpm exec playwright install --with-deps chromium

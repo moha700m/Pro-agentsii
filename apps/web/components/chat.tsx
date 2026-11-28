@@ -1,28 +1,36 @@
 "use client";
 import { useChat } from "@ai-sdk/react";
-import { DefaultChatTransport, type UIMessage } from "ai";
-import { ArrowUp, Brain, KeyRound, Square } from "lucide-react";
+import { WorkflowChatTransport } from "@ai-sdk/workflow/client";
+import type { UIMessage } from "ai";
+import { ArrowUp, Bot, Brain, KeyRound, MessageSquare, Square, Users } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Streamdown } from "streamdown";
 import type { Dict } from "@/lib/i18n";
+import { ApprovalCard, TeamCard, ToolPart } from "./message-parts";
 import { ModelPicker } from "./model-picker";
 
 const STORE = "agentsii:model";
 
 function errorText(e: Error | undefined, t: Dict) {
   if (!e) return null;
+  // Errors arrive as {"error":code} (stream) or "Failed to fetch chat: 400 {…}" (HTTP).
+  const m = /\{[\s\S]*\}/.exec(e.message);
   try {
-    const j = JSON.parse(e.message) as { error?: string; message?: string };
-    return (j.error && t.errors[j.error]) || j.message || t.error;
+    const j = JSON.parse(m ? m[0] : e.message) as { error?: string; message?: string };
+    return (j.error && t.errors[j.error]) || t.error;
   } catch {
-    return e.message || t.error;
+    return t.error;
   }
 }
 
-export function Chat({ id: idProp, isNew, initialMessages, providers, initialProvider, initialModel, t }: {
-  id: string; isNew?: boolean; initialMessages: UIMessage[]; providers: string[]; initialProvider?: string; initialModel?: string; t: Dict;
+type Mode = "chat" | "team";
+interface AgentOption { id: string; name: string }
+
+export function Chat({ id: idProp, isNew, initialMessages, providers, initialProvider, initialModel, agents = [], initialAgentId, activeRun, t }: {
+  id: string; isNew?: boolean; initialMessages: UIMessage[]; providers: string[]; initialProvider?: string; initialModel?: string;
+  agents?: AgentOption[]; initialAgentId?: string | null; activeRun?: boolean; t: Dict;
 }) {
   const router = useRouter();
   // The new-chat page mints an id on every server render; pin the first one so refreshes don't reset the chat.
@@ -30,6 +38,8 @@ export function Chat({ id: idProp, isNew, initialMessages, providers, initialPro
   const [input, setInput] = useState("");
   const [provider, setProvider] = useState(initialProvider && providers.includes(initialProvider) ? initialProvider : providers[0] ?? "");
   const [model, setModel] = useState(initialModel ?? "");
+  const [mode, setMode] = useState<Mode>("chat");
+  const [agentId, setAgentId] = useState<string>(initialAgentId ?? "");
   const startedNew = useRef(false);
   const bottom = useRef<HTMLDivElement>(null);
 
@@ -41,13 +51,18 @@ export function Chat({ id: idProp, isNew, initialMessages, providers, initialPro
     } catch {}
   }, [initialProvider, providers]);
 
+  // Durable runs: if the connection drops (or the function times out) the transport resumes from the last chunk.
+  const transport = useMemo(() => new WorkflowChatTransport({
+    api: "/api/chat",
+    maxConsecutiveErrors: 5,
+    prepareSendMessagesRequest: ({ id, messages, body }) => ({ body: { id, message: messages[messages.length - 1], ...body } }),
+  }), []);
+
   const { messages, sendMessage, status, stop, error } = useChat({
     id,
     messages: initialMessages,
-    transport: new DefaultChatTransport({
-      api: "/api/chat",
-      prepareSendMessagesRequest: ({ id, messages, body }) => ({ body: { id, message: messages[messages.length - 1], ...body } }),
-    }),
+    transport,
+    resume: Boolean(activeRun),
     onFinish: ({ isError, isAbort, isDisconnect }) => {
       // On failure stay on this screen so the error stays visible; the next send reuses the same id.
       if (isError || isDisconnect) { router.refresh(); return; }
@@ -68,7 +83,7 @@ export function Chat({ id: idProp, isNew, initialMessages, providers, initialPro
     if (!text || busy || !provider || !model) return;
     localStorage.setItem(STORE, JSON.stringify({ provider, model }));
     if (isNew && messages.length === 0) startedNew.current = true;
-    sendMessage({ text }, { body: { provider, model } });
+    sendMessage({ text }, { body: { provider, model, mode, agentId: mode === "chat" && agentId ? agentId : null } });
     setInput("");
   }
 
@@ -86,8 +101,27 @@ export function Chat({ id: idProp, isNew, initialMessages, providers, initialPro
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      <div className="flex items-center justify-center border-b border-ink-800 px-14 py-2.5 md:justify-start md:px-6">
+      <div className="flex flex-wrap items-center justify-center gap-2 border-b border-ink-800 px-14 py-2.5 md:justify-start md:px-6">
         <ModelPicker providers={providers} provider={provider} model={model} onChange={(p, m) => { setProvider(p); setModel(m); }} t={t} />
+        <div className="flex rounded-lg border border-ink-700 bg-ink-900 p-0.5 text-sm" role="radiogroup" aria-label="mode">
+          {(["chat", "team"] as const).map((m) => (
+            <button key={m} type="button" role="radio" aria-checked={mode === m} onClick={() => setMode(m)} title={m === "team" ? t.modeTeamHint : undefined}
+              data-testid={`mode-${m}`}
+              className={`flex items-center gap-1.5 rounded-md px-2.5 py-1 transition-colors ${mode === m ? "bg-gold-500 text-ink-950" : "text-ink-300 hover:text-ink-100"}`}>
+              {m === "chat" ? <MessageSquare className="size-3.5" /> : <Users className="size-3.5" />}
+              {m === "chat" ? t.modeChat : t.modeTeam}
+            </button>
+          ))}
+        </div>
+        {mode === "chat" && agents.length > 0 && (
+          <label className="relative flex items-center">
+            <Bot className="pointer-events-none absolute start-2 size-4 text-gold-400" aria-hidden />
+            <select aria-label={t.agent} value={agentId} onChange={(e) => setAgentId(e.target.value)} className="appearance-none rounded-lg border border-ink-700 bg-ink-900 py-1.5 ps-8 pe-3 text-sm outline-none focus:border-gold-500">
+              <option value="">{t.defaultAgent}</option>
+              {agents.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
+            </select>
+          </label>
+        )}
       </div>
       <div className="min-h-0 flex-1 overflow-y-auto">
         <div className="mx-auto max-w-3xl px-4 py-6 sm:px-6">
@@ -114,6 +148,13 @@ export function Chat({ id: idProp, isNew, initialMessages, providers, initialPro
                           <p className="mt-2 whitespace-pre-wrap">{p.text}</p>
                         </details>
                       );
+                    }
+                    if (p.type.startsWith("tool-")) return <ToolPart key={i} part={p as never} t={t} />;
+                    if (p.type === "data-approval") return <ApprovalCard key={i} data={(p as unknown as { data: never }).data} t={t} />;
+                    if (p.type === "data-team") return <TeamCard key={i} team={(p as unknown as { data: never }).data} t={t} />;
+                    if (p.type === "data-run-error") {
+                      const code = (p as unknown as { data: { error: string } }).data.error;
+                      return <p key={i} role="alert" data-testid="chat-error" className="mt-2 rounded-xl border border-red-900/60 bg-red-950/40 px-4 py-3 text-sm text-red-300">{t.errors[code] ?? t.error}</p>;
                     }
                     return null;
                   })}
