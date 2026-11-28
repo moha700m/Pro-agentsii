@@ -14,17 +14,19 @@ const STORE = "agentsii:model";
 function errorText(e: Error | undefined, t: Dict) {
   if (!e) return null;
   try {
-    const j = JSON.parse(e.message) as { message?: string };
-    return j.message ?? t.error;
+    const j = JSON.parse(e.message) as { error?: string; message?: string };
+    return (j.error && t.errors[j.error]) || j.message || t.error;
   } catch {
     return e.message || t.error;
   }
 }
 
-export function Chat({ id, isNew, initialMessages, providers, initialProvider, initialModel, t }: {
+export function Chat({ id: idProp, isNew, initialMessages, providers, initialProvider, initialModel, t }: {
   id: string; isNew?: boolean; initialMessages: UIMessage[]; providers: string[]; initialProvider?: string; initialModel?: string; t: Dict;
 }) {
   const router = useRouter();
+  // The new-chat page mints an id on every server render; pin the first one so refreshes don't reset the chat.
+  const [id] = useState(idProp);
   const [input, setInput] = useState("");
   const [provider, setProvider] = useState(initialProvider && providers.includes(initialProvider) ? initialProvider : providers[0] ?? "");
   const [model, setModel] = useState(initialModel ?? "");
@@ -46,8 +48,10 @@ export function Chat({ id, isNew, initialMessages, providers, initialProvider, i
       api: "/api/chat",
       prepareSendMessagesRequest: ({ id, messages, body }) => ({ body: { id, message: messages[messages.length - 1], ...body } }),
     }),
-    onFinish: () => {
-      if (isNew && startedNew.current) {
+    onFinish: ({ isError, isAbort, isDisconnect }) => {
+      // On failure stay on this screen so the error stays visible; the next send reuses the same id.
+      if (isError || isDisconnect) { router.refresh(); return; }
+      if (isNew && startedNew.current && !isAbort) {
         startedNew.current = false;
         router.replace(`/chat/${id}`, { scroll: false });
       }
@@ -117,7 +121,7 @@ export function Chat({ id, isNew, initialMessages, providers, initialProvider, i
               </div>
             ))}
             {status === "submitted" && <div className="flex gap-1 px-1" aria-label="loading">{[0, 1, 2].map((i) => <span key={i} className="size-2 animate-pulse rounded-full bg-gold-500" style={{ animationDelay: `${i * 150}ms` }} />)}</div>}
-            {error && <p role="alert" className="rounded-xl border border-red-900/60 bg-red-950/40 px-4 py-3 text-sm text-red-300">{errorText(error, t)}</p>}
+            {error && <p role="alert" data-testid="chat-error" className="rounded-xl border border-red-900/60 bg-red-950/40 px-4 py-3 text-sm text-red-300">{errorText(error, t)}</p>}
           </div>
           <div ref={bottom} />
         </div>

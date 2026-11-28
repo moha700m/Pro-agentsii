@@ -1,0 +1,86 @@
+name: Web platform CI
+
+on:
+  push:
+    branches: [main]
+    paths-ignore:
+      - "Agentsii/**"
+      - "AgentsiiTests/**"
+      - "project.yml"
+      - "**/*.md"
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: web-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  web:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    services:
+      postgres:
+        image: pgvector/pgvector:pg17
+        env:
+          POSTGRES_USER: agentsii
+          POSTGRES_PASSWORD: agentsii
+          POSTGRES_DB: agentsii
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U agentsii" --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      DATABASE_URL: postgresql://agentsii:agentsii@localhost:5432/agentsii
+      BETTER_AUTH_URL: http://localhost:3000
+      AGENTSII_KEK_ID: ci
+      AGENTSII_ALLOW_PRIVATE_ENDPOINTS: "1"
+      NEXT_TELEMETRY_DISABLED: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+      - name: Ephemeral test secrets (generated per run, never stored)
+        run: |
+          echo "BETTER_AUTH_SECRET=$(openssl rand -base64 32)" >> $GITHUB_ENV
+          echo "AGENTSII_KEK=$(openssl rand -hex 32)" >> $GITHUB_ENV
+      - run: pnpm install --frozen-lockfile
+      - name: Typecheck
+        run: pnpm typecheck
+      - name: Unit tests (crypto, SSRF guard, registry)
+        run: pnpm test
+      - name: Migrate database (pgvector)
+        run: pnpm db:migrate
+      - name: Build web
+        run: pnpm --filter @agentsii/web build
+      - name: Start app + mock provider
+        working-directory: apps/web
+        run: |
+          node e2e/mock-provider.mjs > /tmp/mock.log 2>&1 &
+          pnpm start > /tmp/web.log 2>&1 &
+          for i in $(seq 1 60); do curl -sf localhost:3000/api/health && break; sleep 1; done
+      - name: API smoke (auth → encrypted BYOK → SSE chat → persistence → isolation)
+        working-directory: apps/web
+        run: node e2e/api-smoke.mjs
+      - name: Install Playwright Chromium
+        working-directory: apps/web
+        run: pnpm exec playwright install --with-deps chromium
+      - name: UI e2e (desktop + mobile, RTL)
+        working-directory: apps/web
+        env:
+          CI: "1"
+          SHOTS_DIR: ${{ github.workspace }}/shots
+        run: mkdir -p "$SHOTS_DIR" && pnpm exec playwright test
+      - name: Server log on failure
+        if: failure()
+        run: tail -100 /tmp/web.log; tail -20 /tmp/mock.log
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: web-screenshots
+          path: |
+            shots/
+            apps/web/playwright-report/
+          if-no-files-found: ignore

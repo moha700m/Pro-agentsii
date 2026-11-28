@@ -26,13 +26,18 @@ function err(status: number, code: string, message: string) {
   return Response.json({ error: code, message }, { status });
 }
 
-/** Never forward raw provider errors (they can echo request details); map to safe text. */
+/** Never forward raw provider errors (they can echo request details); map to a safe code the UI localizes. */
 function safeError(e: unknown): string {
-  const msg = e instanceof Error ? e.message : String(e);
-  if (/401|unauthori[sz]ed|invalid.*key|incorrect api key/i.test(msg)) return "The provider rejected your API key. Check it in Settings → Keys.";
-  if (/429|rate limit|quota|insufficient/i.test(msg)) return "The provider is rate-limiting this key or the balance is exhausted.";
-  if (/404|not found|does not exist|model/i.test(msg)) return "The provider could not find this model. Pick another model.";
-  return "The provider returned an error. Try again or switch model.";
+  const err = e as { statusCode?: number; lastError?: { statusCode?: number } };
+  const status = err?.statusCode ?? err?.lastError?.statusCode;
+  const msg = `${status ?? ""} ${e instanceof Error ? e.message : String(e)}`;
+  const code =
+    /401|403|unauthori[sz]ed|forbidden|invalid.*key|incorrect api key/i.test(msg) ? "provider_auth"
+    : /402|payment required|insufficient (funds|balance|credit)/i.test(msg) ? "provider_balance"
+    : /429|rate limit|quota/i.test(msg) ? "provider_rate_limit"
+    : /404|not found|does not exist|unknown model/i.test(msg) ? "provider_model"
+    : "provider_error";
+  return JSON.stringify({ error: code });
 }
 
 export async function POST(req: Request) {

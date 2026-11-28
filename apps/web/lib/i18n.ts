@@ -38,6 +38,17 @@ const ar = {
   error: "صار خطأ",
   language: "English",
   deleteChat: "حذف المحادثة",
+  errors: {
+    no_key: "أضف مفتاح لهالمزوّد من «مفاتيح API» أول.",
+    provider_auth: "المزوّد رفض المفتاح. تأكد منه في «مفاتيح API».",
+    provider_balance: "رصيد هالمفتاح خلص عند المزوّد. اشحنه أو استخدم مفتاح ثاني.",
+    provider_rate_limit: "المزوّد حاط حد للطلبات على هالمفتاح. جرّب بعد شوي.",
+    provider_model: "المزوّد ما لقى هالنموذج. اختر نموذج ثاني.",
+    provider_error: "صار خطأ عند المزوّد. جرّب مرة ثانية أو غيّر النموذج.",
+    provider_setup: "ما قدرنا نجهّز هالمزوّد. تأكد من الرابط والمفتاح.",
+    rate_limited: "طلبات كثيرة ورا بعض. انتظر دقيقة.",
+    invalid_model: "اختر مزوّد ونموذج صحيحين.",
+  } as Record<string, string>,
 };
 
 const en: typeof ar = {
@@ -78,6 +89,17 @@ const en: typeof ar = {
   error: "Something went wrong",
   language: "العربية",
   deleteChat: "Delete chat",
+  errors: {
+    no_key: "Add an API key for this provider in API keys first.",
+    provider_auth: "The provider rejected your key. Check it in API keys.",
+    provider_balance: "This key has no balance left at the provider. Top it up or use another key.",
+    provider_rate_limit: "The provider is rate-limiting this key. Try again shortly.",
+    provider_model: "The provider could not find this model. Pick another one.",
+    provider_error: "The provider returned an error. Try again or switch model.",
+    provider_setup: "Could not set up this provider. Check the URL and key.",
+    rate_limited: "Too many requests. Wait a minute.",
+    invalid_model: "Pick a valid provider and model.",
+  },
 };
 
 export type Dict = typeof ar;
