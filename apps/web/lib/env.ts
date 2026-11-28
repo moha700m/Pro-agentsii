@@ -8,7 +8,11 @@ function required(name: string): string {
 export const env = {
   get databaseUrl() { return required("DATABASE_URL"); },
   get authSecret() { return required("BETTER_AUTH_SECRET"); },
-  get authUrl() { return process.env.BETTER_AUTH_URL ?? "http://localhost:3000"; },
+  get authUrl() {
+    if (process.env.BETTER_AUTH_URL) return process.env.BETTER_AUTH_URL;
+    if (process.env.VERCEL_PROJECT_PRODUCTION_URL) return `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}`;
+    return "http://localhost:3000";
+  },
   /** Dev/test only: lets a custom OpenAI-compatible endpoint live on localhost. */
   get allowPrivateEndpoints() { return process.env.AGENTSII_ALLOW_PRIVATE_ENDPOINTS === "1" && process.env.VERCEL_ENV !== "production"; },
   /** Local/CI e2e only: relaxes auth rate limits. Ignored on Vercel. */
