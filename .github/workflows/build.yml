@@ -1,0 +1,152 @@
+name: Build IPA
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: macos-26
+    timeout-minutes: 75
+    env:
+      APP: Agentsii
+      BUNDLE: com.moha700m.agentsii
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: maxim-lobanov/setup-xcode@v1
+        with:
+          xcode-version: latest-stable
+
+      - name: Toolchain info
+        run: |
+          xcodebuild -version
+          xcrun simctl list runtimes | grep -i ios || true
+
+      - name: Generate project
+        run: |
+          brew install xcodegen
+          xcodegen generate
+
+      - name: Pick simulator (newest iPhone Pro)
+        id: sim
+        run: |
+          RT=$(xcrun simctl list runtimes available | grep -oE "com.apple.CoreSimulator.SimRuntime.iOS-[0-9-]+" | sort -V | tail -1)
+          echo "runtime=$RT"
+          UDID=""
+          for NAME in "iPhone 17 Pro" "iPhone 17 Pro Max" "iPhone 17" "iPhone 16 Pro"; do
+            UDID=$(xcrun simctl list devices available | grep -F "$NAME (" | head -1 | grep -oE "[A-F0-9-]{36}" || true)
+            if [ -z "$UDID" ]; then
+              DT=$(xcrun simctl list devicetypes | grep -F "$NAME (" | grep -oE "com.apple.CoreSimulator.SimDeviceType[^)]*" | head -1 || true)
+              [ -n "$DT" ] && UDID=$(xcrun simctl create "$NAME" "$DT" "$RT" || true)
+            fi
+            if [ -n "$UDID" ]; then echo "Using $NAME"; echo "name=$NAME" >> $GITHUB_OUTPUT; break; fi
+          done
+          [ -n "$UDID" ] || { echo "::error::no simulator"; exit 1; }
+          echo "udid=$UDID" >> $GITHUB_OUTPUT
+
+      - name: Unit tests
+        run: |
+          set -o pipefail
+          xcodebuild test -project $APP.xcodeproj -scheme $APP \
+            -destination "id=${{ steps.sim.outputs.udid }}" \
+            CODE_SIGNING_ALLOWED=NO 2>&1 | tee test.log | grep -E "error:|warning: unre|✔|✘|Test run|Suite|passed|failed|TEST (SUCCEEDED|FAILED)" | tail -120
+
+      - name: Simulator screenshots + live end-to-end check
+        run: |
+          set -x
+          UDID=${{ steps.sim.outputs.udid }}
+          xcodebuild build -project $APP.xcodeproj -scheme $APP -configuration Debug \
+            -destination "id=$UDID" -derivedDataPath build/sim CODE_SIGNING_ALLOWED=NO -quiet
+          APPPATH=$(find build/sim/Build/Products -name "$APP.app" -path "*iphonesimulator*" | head -1)
+          xcrun simctl boot "$UDID" || true
+          xcrun simctl bootstatus "$UDID" -b
+          xcrun simctl status_bar "$UDID" override --time 9:41 --batteryState charged --batteryLevel 100 || true
+          xcrun simctl ui "$UDID" appearance dark
+          xcrun simctl install "$UDID" "$APPPATH"
+          mkdir -p shots
+          shot() { local name=$1; local wait=$2; shift 2
+            xcrun simctl terminate "$UDID" $BUNDLE || true
+            xcrun simctl launch "$UDID" $BUNDLE "$@"
+            sleep $wait
+            xcrun simctl io "$UDID" screenshot "shots/$name.png"
+          }
+          shot 01-onboarding 6 -resetData YES -lang ar -theme dark
+          shot 02-chats 6 -demo YES -lang ar
+          shot 03-chat 7 -demo YES -lang ar -screen chat
+          shot 04-team-chat 7 -demo YES -lang ar -screen groupChat
+          shot 05-model-picker 7 -demo YES -lang ar -screen models
+          shot 06-agents 6 -demo YES -lang ar -screen agents
+          shot 07-agent-editor 7 -demo YES -lang ar -screen agentEditor
+          shot 08-team-editor 7 -demo YES -lang ar -screen group
+          shot 09-tools 6 -demo YES -lang ar -screen tools
+          shot 10-mcp-server 7 -demo YES -lang ar -screen mcp
+          shot 11-settings 6 -demo YES -lang ar -screen settings
+          shot 12-providers 7 -demo YES -lang ar -screen providers
+          shot 13-memory 7 -demo YES -lang ar -screen memory
+          shot 14-add-provider 8 -demo YES -lang ar -screen addProvider
+          shot 15-chat-english 7 -demo YES -lang en -screen chat
+          shot 16-chat-light 7 -demo YES -lang ar -screen chat -theme light
+          shot 17-builder 7 -demo YES -lang ar -screen builder
+          # Live: real streaming chat with tool calls (free key-less endpoint) + real MCP server
+          xcrun simctl terminate "$UDID" $BUNDLE || true
+          xcrun simctl launch "$UDID" $BUNDLE -resetData YES -onboarded YES -liveTest YES -lang ar -theme dark
+          sleep 12
+          xcrun simctl io "$UDID" screenshot "shots/18-live-streaming.png"
+          DATA=$(xcrun simctl get_app_container "$UDID" $BUNDLE data)
+          for i in $(seq 1 60); do
+            [ -f "$DATA/Documents/livetest.json" ] && break
+            sleep 2
+          done
+          sleep 2
+          xcrun simctl io "$UDID" screenshot "shots/19-live-done.png"
+          cp "$DATA/Documents/livetest.json" shots/livetest.json || echo '{}' > shots/livetest.json
+          cat shots/livetest.json
+          sips -g pixelWidth -g pixelHeight shots/03-chat.png
+
+      - name: Upload screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: screenshots
+          path: |
+            shots/
+            test.log
+
+      - name: Build unsigned IPA
+        run: |
+          set -o pipefail
+          xcodebuild archive -project $APP.xcodeproj -scheme $APP -configuration Release \
+            -destination "generic/platform=iOS" -archivePath build/$APP.xcarchive \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" 2>&1 | tail -25
+          rm -rf Payload && mkdir -p Payload
+          cp -R build/$APP.xcarchive/Products/Applications/$APP.app Payload/
+          P=Payload/$APP.app/Info.plist
+          plutil -p "$P"
+          plutil -extract UILaunchScreen xml1 -o - "$P" >/dev/null || { echo "::error::UILaunchScreen missing"; exit 1; }
+          test "$(/usr/libexec/PlistBuddy -c 'Print :UILaunchStoryboardName' $P)" = "LaunchScreen" || { echo "::error::UILaunchStoryboardName missing"; exit 1; }
+          test -d Payload/$APP.app/LaunchScreen.storyboardc || { echo "::error::LaunchScreen.storyboardc missing"; exit 1; }
+          ls Payload/$APP.app | grep -i plex || { echo "::error::fonts missing"; exit 1; }
+          zip -qry agentsii.ipa Payload
+          ls -la agentsii.ipa
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: agentsii-ipa
+          path: agentsii.ipa
+
+      - name: GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          TAG="v1.0.${{ github.run_number }}"
+          gh release create "$TAG" agentsii.ipa --title "agentsii $TAG (unsigned IPA)" \
+            --notes "Unsigned IPA for ESign / sideloading. iOS 17+. Commit ${{ github.sha }}." --latest
