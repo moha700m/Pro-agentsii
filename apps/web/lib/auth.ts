@@ -10,6 +10,7 @@ import { env } from "./env";
 export const auth = betterAuth({
   appName: "agentsii",
   baseURL: env.authUrl,
+  trustedOrigins: env.trustedOrigins,
   secret: env.authSecret,
   database: drizzleAdapter(db(), { provider: "pg", schema: { user, session, account, verification } }),
   emailAndPassword: {

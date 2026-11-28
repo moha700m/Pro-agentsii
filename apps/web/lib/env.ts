@@ -8,6 +8,13 @@ function required(name: string): string {
 export const env = {
   get databaseUrl() { return required("DATABASE_URL"); },
   get authSecret() { return required("BETTER_AUTH_SECRET"); },
+  /** Origins allowed to call the auth API: the canonical URL plus this deployment's own Vercel hostnames. */
+  get trustedOrigins() {
+    const hosts = [process.env.VERCEL_PROJECT_PRODUCTION_URL, process.env.VERCEL_BRANCH_URL, process.env.VERCEL_URL]
+      .filter(Boolean).map((h) => `https://${h}`);
+    const extra = (process.env.AGENTSII_TRUSTED_ORIGINS ?? "").split(",").map((s) => s.trim()).filter(Boolean);
+    return [...new Set([this.authUrl.replace(/\/$/, ""), ...hosts, ...extra])];
+  },
   get authUrl() {
     if (process.env.BETTER_AUTH_URL) return process.env.BETTER_AUTH_URL;
     if (process.env.VERCEL_PROJECT_PRODUCTION_URL) return `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}`;
