@@ -85,7 +85,7 @@ struct SettingsView: View {
     }
 
     private func applyLaunch() {
-        switch store.launchScreen {
+        switch store.launchScreen ?? "" {
         case "providers", "addProvider": path = ["providers"]
         case "memory": store.launchScreen = nil; path = ["memory"]
         default: break

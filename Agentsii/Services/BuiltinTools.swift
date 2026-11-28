@@ -73,7 +73,8 @@ enum ToolRuntime {
         var req = URLRequest(url: comps.url!)
         req.setValue("Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 Mobile/15E148", forHTTPHeaderField: "User-Agent")
         req.timeoutInterval = 20
-        guard let (data, _) = try? await URLSession.shared.data(for: req) else { return "Search failed: network error." }
+        guard let result = try? await URLSession.shared.data(for: req) else { return "Search failed: network error." }
+        let data = result.0
         let html = String(decoding: data, as: UTF8.self)
         let results = parseDuckDuckGo(html)
         if results.isEmpty { return "No results (the search page may be rate-limited). Try web_fetch on a specific site." }

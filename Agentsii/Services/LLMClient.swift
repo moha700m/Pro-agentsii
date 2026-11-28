@@ -283,7 +283,7 @@ enum LLMClient {
             case .assistant:
                 var d: [String: Any] = ["role": "assistant", "content": m.content]
                 if !m.toolCalls.isEmpty {
-                    d["tool_calls"] = m.toolCalls.map { ["id": $0.id, "type": "function", "function": ["name": $0.name, "arguments": $0.arguments.isEmpty ? "{}" : $0.arguments]] }
+                    d["tool_calls"] = m.toolCalls.map { ["id": $0.id, "type": "function", "function": ["name": $0.name, "arguments": $0.arguments.isEmpty ? "{}" : $0.arguments]] as [String: Any] }
                 }
                 messages.append(d)
             case .tool:
@@ -294,7 +294,7 @@ enum LLMClient {
         if let t = r.temperature { body["temperature"] = t }
         if r.account.kind == .openai || r.account.kind == .openrouter { body["stream_options"] = ["include_usage": true] }
         if !r.tools.isEmpty {
-            body["tools"] = r.tools.map { ["type": "function", "function": ["name": $0.name, "description": $0.description, "parameters": $0.parameters.any]] }
+            body["tools"] = r.tools.map { ["type": "function", "function": ["name": $0.name, "description": $0.description, "parameters": $0.parameters.any]] as [String: Any] }
         }
         req.httpBody = JSON.data(body)
         return req
@@ -332,7 +332,7 @@ enum LLMClient {
         if !r.system.isEmpty { body["system"] = r.system }
         if let t = r.temperature { body["temperature"] = min(max(t, 0), 1) }
         if !r.tools.isEmpty {
-            body["tools"] = r.tools.map { ["name": $0.name, "description": $0.description, "input_schema": $0.parameters.any] }
+            body["tools"] = r.tools.map { ["name": $0.name, "description": $0.description, "input_schema": $0.parameters.any] as [String: Any] }
         }
         req.httpBody = JSON.data(body)
         return req
@@ -371,7 +371,7 @@ enum LLMClient {
         if !r.system.isEmpty { body["systemInstruction"] = ["parts": [["text": r.system]]] }
         if let t = r.temperature { body["generationConfig"] = ["temperature": t] }
         if !r.tools.isEmpty {
-            body["tools"] = [["functionDeclarations": r.tools.map { ["name": $0.name, "description": $0.description, "parameters": $0.parameters.sanitizedForGemini().any] }]]
+            body["tools"] = [["functionDeclarations": r.tools.map { ["name": $0.name, "description": $0.description, "parameters": $0.parameters.sanitizedForGemini().any] as [String: Any] }]]
         }
         req.httpBody = JSON.data(body)
         return req

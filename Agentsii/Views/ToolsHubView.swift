@@ -22,7 +22,7 @@ struct ToolsHubView: View {
             .sheet(item: $editingSkill) { s in SkillEditorView(skill: s) }
             .sheet(item: $editingServer) { s in MCPServerEditorView(server: s) }
             .onAppear {
-                switch store.launchScreen {
+                switch store.launchScreen ?? "" {
                 case "mcp": store.launchScreen = nil; editingServer = store.mcpServers.first
                 case "skill": store.launchScreen = nil; editingSkill = store.skills.first
                 default: break

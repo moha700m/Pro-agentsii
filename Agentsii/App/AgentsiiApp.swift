@@ -123,7 +123,7 @@ enum LiveTest {
             "mcpStatus": store.mcpServers.first?.lastStatus ?? "",
             "messages": (conv?.messages ?? []).map { m in
                 ["role": m.role.rawValue, "text": m.text, "isError": m.isError,
-                 "steps": m.steps.map { ["title": $0.title, "detail": $0.detail, "output": String($0.output.prefix(300)), "done": $0.done] }] as [String: Any]
+                 "steps": m.steps.map { ["title": $0.title, "detail": $0.detail, "output": String($0.output.prefix(300)), "done": $0.done] as [String: Any] }] as [String: Any]
             },
         ]
         let url = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0].appendingPathComponent("livetest.json")

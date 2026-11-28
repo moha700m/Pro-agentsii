@@ -51,7 +51,7 @@ struct AgentsView: View {
     }
 
     private func applyLaunch() {
-        switch store.launchScreen {
+        switch store.launchScreen ?? "" {
         case "agentEditor": store.launchScreen = nil; editingAgent = store.agents.first
         case "group": store.launchScreen = nil; segment = 1; editingGroup = store.groups.first
         case "builder": store.launchScreen = nil; showBuilder = true
