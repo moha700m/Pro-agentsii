@@ -4,3 +4,12 @@ Payload/
 *.ipa
 .DS_Store
 shots/
+node_modules/
+.next/
+.turbo/
+.env
+.env*.local
+next-env.d.ts
+test-results/
+playwright-report/
+*.tsbuildinfo

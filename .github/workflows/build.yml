@@ -3,6 +3,11 @@ name: Build IPA
 on:
   push:
     branches: [main]
+    paths:
+      - "Agentsii/**"
+      - "AgentsiiTests/**"
+      - "project.yml"
+      - ".github/workflows/build.yml"
   workflow_dispatch:
 
 permissions:

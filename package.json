@@ -1,0 +1,20 @@
+{
+  "name": "agentsii",
+  "private": true,
+  "license": "UNLICENSED",
+  "packageManager": "pnpm@10.34.6",
+  "engines": { "node": ">=22" },
+  "scripts": {
+    "dev": "turbo run dev --filter=@agentsii/web",
+    "build": "turbo run build",
+    "lint": "turbo run lint",
+    "typecheck": "turbo run typecheck",
+    "test": "turbo run test",
+    "db:generate": "pnpm --filter @agentsii/db generate",
+    "db:migrate": "pnpm --filter @agentsii/db migrate"
+  },
+  "devDependencies": {
+    "turbo": "^2.11.13",
+    "typescript": "^6.0.3"
+  }
+}
