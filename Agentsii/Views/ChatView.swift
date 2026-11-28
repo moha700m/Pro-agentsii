@@ -36,12 +36,17 @@ struct ChatView: View {
                             .padding(.top, 30)
                         }
                         ForEach(conv?.messages ?? []) { m in
+                            if m.kind == "autoPlan" {
+                                AutoPlanCard(message: m, conversationID: conversationID)
+                                    .id(m.id)
+                            } else {
                             MessageView(message: m,
                                         isLast: m.id == conv?.messages.last?.id,
                                         isRunning: isRunning,
                                         onRegenerate: { store.regenerate(conversationID) },
                                         onPreview: { html in artifact = ArtifactPayload(title: m.agentName ?? "agentsii", html: html) })
                                 .id(m.id)
+                            }
                         }
                         Color.clear.frame(height: 4).id("bottom")
                     }
@@ -87,10 +92,11 @@ struct ChatView: View {
             .presentationDetents([.medium, .large])
         }
         .sheet(isPresented: $showAgents) {
-            AgentPickerView(agentID: conv?.agentID, groupID: conv?.groupID) { agentID, groupID in
+            AgentPickerView(agentID: conv?.agentID, groupID: conv?.groupID, isAuto: conv?.isAuto ?? false) { agentID, groupID, auto in
                 store.updateConversation(conversationID) {
                     $0.agentID = agentID
                     $0.groupID = groupID
+                    $0.mode = auto ? "auto" : nil
                     if let m = store.agent(agentID)?.model { $0.model = m }
                 }
                 store.save()
@@ -108,7 +114,8 @@ struct ChatView: View {
 
     private var scrollSignature: Int {
         guard let conv else { return 0 }
-        return conv.messages.count * 100_000 + (conv.messages.last?.text.count ?? 0) + (conv.messages.last?.steps.count ?? 0) * 7
+        let planSig = conv.messages.last?.autoPlan.map { $0.steps.count * 13 + $0.state.rawValue.count } ?? 0
+        return conv.messages.count * 100_000 + (conv.messages.last?.text.count ?? 0) + (conv.messages.last?.steps.count ?? 0) * 7 + planSig
     }
 
     private var header: some View {
@@ -116,7 +123,7 @@ struct ChatView: View {
         let group = store.group(conv?.groupID)
         return Button { showAgents = true } label: {
             VStack(spacing: 1) {
-                Text(group?.name ?? agent?.name ?? tr("المساعد العام", "Assistant"))
+                Text(conv?.isAuto == true ? tr("تلقائي", "Auto") : (group?.name ?? agent?.name ?? tr("المساعد العام", "Assistant")))
                     .font(.plex(16, .semibold))
                     .foregroundStyle(Palette.text)
                 Text(store.modelLabel(store.resolveModel(conversation: conv, agent: agent)))
@@ -133,8 +140,12 @@ struct ChatView: View {
     private var composer: some View {
         VStack(spacing: 8) {
             HStack(spacing: 8) {
-                chip(symbol: store.group(conv?.groupID) != nil ? "person.3.fill" : (store.agent(conv?.agentID)?.symbol ?? "sparkles"),
-                     text: store.group(conv?.groupID)?.name ?? store.agent(conv?.agentID)?.name ?? tr("المساعد العام", "Assistant")) { showAgents = true }
+                if conv?.isAuto == true {
+                    chip(symbol: "wand.and.stars", text: tr("تلقائي · يبني فريق لمهمتك", "Auto · builds a team")) { showAgents = true }
+                } else {
+                    chip(symbol: store.group(conv?.groupID) != nil ? "person.3.fill" : (store.agent(conv?.agentID)?.symbol ?? "sparkles"),
+                         text: store.group(conv?.groupID)?.name ?? store.agent(conv?.agentID)?.name ?? tr("المساعد العام", "Assistant")) { showAgents = true }
+                }
                 chip(symbol: "cpu", text: store.modelLabel(store.resolveModel(conversation: conv, agent: store.agent(conv?.agentID)))) { showModels = true }
                 Spacer(minLength: 0)
             }
@@ -161,7 +172,8 @@ struct ChatView: View {
                 .buttonStyle(PressableStyle(scale: 0.9))
                 .accessibilityLabel(tr("أرفق ملف", "Attach file"))
 
-                TextField(tr("اكتب رسالتك… واستخدم @ لوكيل معيّن", "Message… use @ for a teammate"), text: $draft, axis: .vertical)
+                TextField(conv?.isAuto == true ? tr("اكتب أي مهمة… وأنا أبني لها فريق", "Describe any task… I'll build the team")
+                                               : tr("اكتب رسالتك… واستخدم @ لوكيل معيّن", "Message… use @ for a teammate"), text: $draft, axis: .vertical)
                     .font(.plex(16))
                     .lineLimit(1...6)
                     .focused($focused)
@@ -256,6 +268,7 @@ struct ChatEmptyState: View {
         let agent = store.agent(conversation.agentID)
         let group = store.group(conversation.groupID)
         VStack(alignment: .leading, spacing: 18) {
+            if conversation.isAuto { autoHeader } else {
             HStack(spacing: 14) {
                 if group != nil { AgentAvatar(symbol: "person.3.fill", tint: 5, size: 56) }
                 else if let agent { AgentAvatar(symbol: agent.symbol, tint: agent.tint, size: 56) }
@@ -267,6 +280,7 @@ struct ChatEmptyState: View {
                          ?? (agent?.role.isEmpty == false ? agent!.role : tr("اسألني أي شي، أو خلّني أدوّر وأحسب وأقرأ لك", "Ask anything, or let me search, calculate and read for you")))
                         .font(.plex(15)).foregroundStyle(Palette.muted)
                 }
+            }
             }
             if store.providers.isEmpty {
                 Button {
@@ -302,7 +316,40 @@ struct ChatEmptyState: View {
         }
     }
 
+    private var autoHeader: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            HStack(spacing: 14) {
+                AgentAvatar(symbol: "wand.and.stars", tint: 0, size: 56)
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(tr("عطني أي مهمة", "Give me any task"))
+                        .font(.plex(24, .bold, relativeTo: .title2))
+                    Text(tr("أفهمها، أكوّن لها فريق وكلاء مناسب، وأسلّمك النتيجة", "I'll understand it, assemble the right agent team, and deliver"))
+                        .font(.plex(15)).foregroundStyle(Palette.muted)
+                }
+            }
+            HStack(spacing: 8) {
+                let titles = [tr("أخطط", "Plan"), tr("أكوّن الفريق", "Assemble"), tr("أسلّم", "Deliver")]
+                let icons = ["list.bullet.clipboard", "person.3.fill", "checkmark.seal"]
+                ForEach(0..<3, id: \.self) { i in
+                    HStack(spacing: 5) {
+                        Image(systemName: icons[i]).font(.system(size: 11, weight: .semibold))
+                        Text(titles[i]).font(.plex(12, .semibold, relativeTo: .caption))
+                    }
+                    .foregroundStyle(Palette.gold)
+                    .padding(.horizontal, 10).padding(.vertical, 6)
+                    .background(Palette.gold.opacity(0.10), in: Capsule())
+                    if i < 2 { Image(systemName: "chevron.forward").font(.system(size: 9, weight: .bold)).foregroundStyle(Palette.faint) }
+                }
+            }
+        }
+    }
+
     private var suggestions: [String] {
+        if conversation.isAuto {
+            return [tr("ابحث عن أفضل ٣ جوالات للتصوير هالسنة واكتب لي مقارنة مختصرة", "Research the top 3 camera phones this year and write a short comparison"),
+                    tr("خطّط لي رحلة ٣ أيام للعلا بميزانية ٤٠٠٠ ريال واحسب التكاليف", "Plan a 3-day AlUla trip on a 4,000 SAR budget with costs"),
+                    tr("سوّ لي خطة محتوى شهر كامل لحساب مطعم في تويتر", "Make a month-long X content plan for a restaurant")]
+        }
         if conversation.groupID != nil {
             return [tr("اكتبوا خطة تسويق أسبوعية لمتجر في حراج", "Write a weekly marketing plan for a small shop"),
                     tr("ابحثوا عن منافسين تطبيقنا واكتبوا مقارنة", "Research our competitors and write a comparison")]

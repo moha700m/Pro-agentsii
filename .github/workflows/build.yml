@@ -15,7 +15,7 @@ concurrency:
 jobs:
   build:
     runs-on: macos-26
-    timeout-minutes: 75
+    timeout-minutes: 100
     env:
       APP: Agentsii
       BUNDLE: com.moha700m.agentsii
@@ -122,6 +122,35 @@ jobs:
           xcrun simctl io "$UDID" screenshot "shots/20-live-team.png"
           cp "$DATA/Documents/livetest-group.json" shots/livetest-group.json || echo '{}' > shots/livetest-group.json
           cat shots/livetest-group.json
+          # Live: Auto mode (orchestrator builds the team per task)
+          waitfile() { for i in $(seq 1 $2); do [ -f "$DATA/Documents/$1" ] && return 0; sleep 2; done; return 1; }
+          # Task 1: research + writing, auto-start ON
+          xcrun simctl terminate "$UDID" $BUNDLE || true
+          rm -f "$DATA/Documents/"auto-*.flag "$DATA/Documents/livetest-auto1.json"
+          xcrun simctl launch "$UDID" $BUNDLE -resetData YES -onboarded YES -liveTest YES -liveMode auto1 -lang ar -theme dark
+          waitfile auto-running.flag 90 && sleep 7
+          xcrun simctl io "$UDID" screenshot "shots/22-auto-research-running.png"
+          waitfile livetest-auto1.json 200 || true
+          sleep 3
+          xcrun simctl io "$UDID" screenshot "shots/23-auto-research-done.png"
+          cp "$DATA/Documents/livetest-auto1.json" shots/livetest-auto1.json || echo '{}' > shots/livetest-auto1.json
+          cat shots/livetest-auto1.json
+          # Task 2: planning + calculation, auto-start OFF (proposal card, then «ابدأ»)
+          xcrun simctl terminate "$UDID" $BUNDLE || true
+          rm -f "$DATA/Documents/"auto-*.flag "$DATA/Documents/livetest-auto2.json"
+          xcrun simctl launch "$UDID" $BUNDLE -resetData YES -onboarded YES -liveTest YES -liveMode auto2 -lang ar -theme dark
+          waitfile auto-proposed.flag 90 && sleep 2
+          xcrun simctl io "$UDID" screenshot "shots/21-auto-proposal.png"
+          waitfile auto-running.flag 40 && sleep 8
+          xcrun simctl io "$UDID" screenshot "shots/24-auto-planning-running.png"
+          waitfile livetest-auto2.json 200 || true
+          sleep 3
+          xcrun simctl io "$UDID" screenshot "shots/25-auto-planning-done.png"
+          cp "$DATA/Documents/livetest-auto2.json" shots/livetest-auto2.json || echo '{}' > shots/livetest-auto2.json
+          cat shots/livetest-auto2.json
+          shot 26-auto-new-chat 7 -demo YES -lang ar -screen autoNew
+          shot 27-settings-auto 6 -demo YES -lang ar -screen settings
+          shot 28-auto-new-chat-en 7 -demo YES -lang en -screen autoNew
           sips -g pixelWidth -g pixelHeight shots/03-chat.png
 
       - name: Upload screenshots

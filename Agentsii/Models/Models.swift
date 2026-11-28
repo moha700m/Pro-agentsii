@@ -183,6 +183,9 @@ struct ChatMessage: Codable, Identifiable, Hashable {
     var inputTokens: Int = 0
     var outputTokens: Int = 0
     var createdAt = Date()
+    // Auto mode (optional so older saved data still decodes)
+    var kind: String?
+    var autoPlan: AutoPlan?
 }
 
 struct Conversation: Codable, Identifiable, Hashable {
@@ -195,6 +198,9 @@ struct Conversation: Codable, Identifiable, Hashable {
     var pinned: Bool = false
     var createdAt = Date()
     var updatedAt = Date()
+    var mode: String?
+
+    var isAuto: Bool { mode == "auto" }
 }
 
 // MARK: - Memory
@@ -233,6 +239,14 @@ struct AppSettings: Codable, Hashable {
     var maxToolRounds: Int = 6
     var totalInputTokens: Int = 0
     var totalOutputTokens: Int = 0
+    // Auto mode (optional for backward-compatible decoding)
+    var autoStart: Bool?
+    var autoMaxAgents: Int?
+    var autoMaxSteps: Int?
+
+    var autoStartEnabled: Bool { autoStart ?? false }
+    var maxAutoAgents: Int { autoMaxAgents ?? 4 }
+    var maxAutoSteps: Int { autoMaxSteps ?? 6 }
 }
 
 /// Everything persisted to disk (keys excluded: they live in the Keychain).

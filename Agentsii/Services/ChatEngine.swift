@@ -46,8 +46,14 @@ extension AppStore {
         tasks[convID] = nil
         running.remove(convID)
         if let ci = conversationIndex(convID) {
-            for i in conversations[ci].messages.indices where conversations[ci].messages[i].isStreaming {
-                conversations[ci].messages[i].isStreaming = false
+            for i in conversations[ci].messages.indices {
+                if conversations[ci].messages[i].isStreaming { conversations[ci].messages[i].isStreaming = false }
+                if let st = conversations[ci].messages[i].autoPlan?.state, st == .running || st == .planning {
+                    conversations[ci].messages[i].autoPlan?.state = .cancelled
+                    for j in conversations[ci].messages[i].autoPlan!.steps.indices where conversations[ci].messages[i].autoPlan!.steps[j].status == .working {
+                        conversations[ci].messages[i].autoPlan!.steps[j].status = .failed
+                    }
+                }
             }
         }
         save()
@@ -57,7 +63,9 @@ extension AppStore {
         running.insert(convID)
         let task = Task { [weak self] in
             guard let self else { return }
-            if let conv = self.conversations.first(where: { $0.id == convID }), let group = self.group(conv.groupID) {
+            if let conv = self.conversations.first(where: { $0.id == convID }), conv.isAuto {
+                await self.runAutoTurn(convID: convID)
+            } else if let conv = self.conversations.first(where: { $0.id == convID }), let group = self.group(conv.groupID) {
                 await self.runGroup(group, convID: convID)
             } else {
                 await self.runSingle(convID: convID)
@@ -464,7 +472,7 @@ extension AppStore {
         await runAgentLoop(ctx: supCtx, system: synthSystem, history: [LLMMessage(role: .user, content: synthUser)], convID: convID, msgID: finalMsg.id, useTools: false)
     }
 
-    private func runMember(_ a: Agent, prompt: String, conv: Conversation, convID: UUID, msgID: UUID) async -> String {
+    func runMember(_ a: Agent, prompt: String, conv: Conversation, convID: UUID, msgID: UUID) async -> String {
         do {
             let ctx = try makeContext(agent: a, conv: a.model == nil ? conv : nil)
             return await runAgentLoop(ctx: ctx, system: systemPrompt(for: a), history: [LLMMessage(role: .user, content: prompt)], convID: convID, msgID: msgID)

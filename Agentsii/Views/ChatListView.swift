@@ -47,7 +47,8 @@ struct ChatListView: View {
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
                     Menu {
-                        Button { open(store.newConversation()) } label: { Label(tr("محادثة جديدة", "New chat"), systemImage: "bubble.left") }
+                        Button { open(store.newConversation(auto: true)) } label: { Label(tr("تلقائي (فريق حسب المهمة)", "Auto (team per task)"), systemImage: "wand.and.stars") }
+                        Button { open(store.newConversation()) } label: { Label(tr("المساعد العام", "General assistant"), systemImage: "bubble.left") }
                         if !store.activeAgents.isEmpty {
                             Section(tr("مع وكيل", "With an agent")) {
                                 ForEach(store.activeAgents) { a in
@@ -65,7 +66,7 @@ struct ChatListView: View {
                     } label: {
                         Image(systemName: "square.and.pencil")
                     } primaryAction: {
-                        open(store.newConversation())
+                        open(store.newConversation(auto: true))
                     }
                     .accessibilityLabel(tr("محادثة جديدة", "New chat"))
                 }
@@ -88,9 +89,9 @@ struct ChatListView: View {
         VStack(spacing: 18) {
             BrandMark(size: 72)
             Text(tr("ابدأ أول محادثة", "Start your first chat")).font(.plex(22, .bold, relativeTo: .title2))
-            Text(tr("اختر وكيل أو كلّم المساعد العام مباشرة", "Pick an agent or talk to the general assistant"))
-                .font(.plex(15)).foregroundStyle(Palette.muted)
-            Button(tr("محادثة جديدة", "New chat")) { open(store.newConversation()) }
+            Text(tr("اكتب أي مهمة وأنا أكوّن لها فريق وكلاء", "Describe any task and I'll assemble an agent team"))
+                .font(.plex(15)).foregroundStyle(Palette.muted).multilineTextAlignment(.center)
+            Button { open(store.newConversation(auto: true)) } label: { Label(tr("مهمة جديدة · تلقائي", "New task · Auto"), systemImage: "wand.and.stars") }
                 .buttonStyle(GoldButtonStyle(compact: true))
         }
         .padding(32)
@@ -105,7 +106,9 @@ struct ConversationRow: View {
         let agent = store.agent(conversation.agentID)
         let group = store.group(conversation.groupID)
         HStack(spacing: 12) {
-            if group != nil {
+            if conversation.isAuto {
+                AgentAvatar(symbol: "wand.and.stars", tint: 0, size: 44)
+            } else if group != nil {
                 AgentAvatar(symbol: "person.3.fill", tint: 5, size: 44)
             } else {
                 AgentAvatar(symbol: agent?.symbol ?? "sparkles", tint: agent?.tint ?? 0, size: 44)
@@ -124,7 +127,8 @@ struct ConversationRow: View {
                 }
                 Text(preview).font(.plex(14)).foregroundStyle(Palette.muted).lineLimit(2)
                 HStack(spacing: 6) {
-                    if let g = group { Pill(text: g.name, symbol: "person.3", tint: Palette.tint(5)) }
+                    if conversation.isAuto { Pill(text: tr("تلقائي", "Auto"), symbol: "wand.and.stars", tint: Palette.gold) }
+                    else if let g = group { Pill(text: g.name, symbol: "person.3", tint: Palette.tint(5)) }
                     else if let a = agent { Pill(text: a.name, symbol: a.symbol, tint: Palette.tint(a.tint)) }
                     if let m = conversation.model { Pill(text: m.model, symbol: "cpu") }
                 }
@@ -134,7 +138,7 @@ struct ConversationRow: View {
     }
 
     private var preview: String {
-        guard let last = conversation.messages.last(where: { !$0.text.isEmpty }) else { return tr("ما فيه رسائل للحين", "No messages yet") }
+        guard let last = conversation.messages.last(where: { !$0.text.isEmpty && !$0.isStreaming }) ?? conversation.messages.last(where: { !$0.text.isEmpty }) else { return tr("ما فيه رسائل للحين", "No messages yet") }
         return last.text.replacingOccurrences(of: "\n", with: " ").replacingOccurrences(of: "#", with: "").replacingOccurrences(of: "*", with: "")
     }
 }

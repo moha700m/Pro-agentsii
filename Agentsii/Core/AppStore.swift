@@ -27,6 +27,7 @@ final class AppStore {
     @ObservationIgnored var mcpClients: [UUID: MCPClient] = [:]
     @ObservationIgnored private var saveTask: Task<Void, Never>?
     @ObservationIgnored var isDemo = false
+    @ObservationIgnored var planUsageStart: [UUID: Int] = [:]
 
     // MARK: Bootstrap
 
@@ -152,8 +153,9 @@ final class AppStore {
     // MARK: Conversations
 
     @discardableResult
-    func newConversation(agentID: UUID? = nil, groupID: UUID? = nil) -> UUID {
+    func newConversation(agentID: UUID? = nil, groupID: UUID? = nil, auto: Bool = false) -> UUID {
         var c = Conversation()
+        if auto { c.mode = "auto" }
         c.agentID = agentID
         c.groupID = groupID
         if let a = agent(agentID), let m = a.model { c.model = m } else { c.model = fallbackModel }

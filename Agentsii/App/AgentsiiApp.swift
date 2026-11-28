@@ -90,6 +90,9 @@ struct MainTabs: View {
         case "agents", "agentEditor", "group", "builder": store.selectedTab = .agents
         case "tools", "mcp", "skill": store.selectedTab = .tools
         case "settings", "providers", "memory", "addProvider": store.selectedTab = .settings
+        case "autoNew":
+            store.selectedTab = .chats
+            store.openConversationID = store.newConversation(auto: true)
         case "chat", "groupChat", "artifact", "models":
             store.selectedTab = .chats
             let idx = screen == "groupChat" ? 1 : (screen == "artifact" ? 2 : 0)
@@ -104,7 +107,9 @@ struct MainTabs: View {
 enum LiveTest {
     static func runIfRequested(_ store: AppStore) async {
         guard UserDefaults.standard.bool(forKey: "liveTest") else { return }
-        let groupMode = UserDefaults.standard.string(forKey: "liveMode") == "group"
+        let liveMode = UserDefaults.standard.string(forKey: "liveMode") ?? ""
+        if liveMode.hasPrefix("auto") { await runAuto(store, mode: liveMode); return }
+        let groupMode = liveMode == "group"
         var convID = DemoData.prepareLiveTest(into: store)
         if groupMode {
             var analyst = Agent(name: "المحلل")
@@ -148,5 +153,64 @@ enum LiveTest {
         ]
         let url = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0].appendingPathComponent(groupMode ? "livetest-group.json" : "livetest.json")
         try? JSON.data(dump).write(to: url)
+    }
+
+    private static func docURL(_ name: String) -> URL {
+        FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0].appendingPathComponent(name)
+    }
+
+    /// Auto mode end-to-end: orchestrator plan -> team run -> synthesis, on two kinds of task.
+    static func runAuto(_ store: AppStore, mode: String) async {
+        let research = mode == "auto1"
+        for f in ["auto-proposed.flag", "auto-running.flag", "livetest-\(mode).json"] { try? FileManager.default.removeItem(at: docURL(f)) }
+        _ = DemoData.prepareLiveTest(into: store)
+        store.conversations.removeAll()
+        store.settings.autoStart = research          // research task starts on its own; planning task waits for «ابدأ»
+        store.settings.autoMaxAgents = 3
+        store.settings.autoMaxSteps = 4
+        let convID = store.newConversation(auto: true)
+        store.selectedTab = .chats
+        store.openConversationID = convID
+        try? await Task.sleep(nanoseconds: 900_000_000)
+        let prompt = research
+            ? "ابحث عن أهم مميزات لغة Swift 6 (استخدم البحث في الويب) واكتب لي ملخص قصير باللهجة السعودية في ٥ نقاط."
+            : "خطّط لي رحلة ٣ أيام للعلا لشخصين بميزانية ٤٠٠٠ ريال: وزّع الميزانية على السكن والأكل والأنشطة والمواصلات واحسب المجموع والمتبقي بالحاسبة."
+        store.send(prompt, in: convID)
+
+        func plan() -> AutoPlan? { store.conversations.first { $0.id == convID }?.messages.first { $0.kind == "autoPlan" }?.autoPlan }
+        var wroteProposed = false, wroteRunning = false, started = false
+        for _ in 0..<900 {
+            try? await Task.sleep(nanoseconds: 500_000_000)
+            let p = plan()
+            if let p, p.state != .planning, !wroteProposed {
+                wroteProposed = true
+                try? Data("1".utf8).write(to: docURL("auto-proposed.flag"))
+            }
+            if !research, let p, p.state == .proposed, !started, !store.running.contains(convID) {
+                try? await Task.sleep(nanoseconds: 6_000_000_000)   // leave time for the proposal screenshot
+                started = true
+                store.startAutoPlan(convID: convID, planMsgID: store.conversations.first { $0.id == convID }!.messages.first { $0.kind == "autoPlan" }!.id)
+                continue
+            }
+            if let p, p.state == .running, !wroteRunning, p.steps.contains(where: { $0.status == .working }) {
+                wroteRunning = true
+                try? Data("1".utf8).write(to: docURL("auto-running.flag"))
+            }
+            if let p, p.state == .done || p.state == .failed || p.state == .cancelled, !store.running.contains(convID) { break }
+            if let p, p.state == .proposed, research, !store.running.contains(convID) { break }
+        }
+        let conv = store.conversations.first { $0.id == convID }
+        var planJSON: Any = [String: Any]()
+        if let data = try? JSONEncoder().encode(plan()), let obj = try? JSONSerialization.jsonObject(with: data) { planJSON = obj }
+        let dump: [String: Any] = [
+            "mode": mode,
+            "plan": planJSON,
+            "messages": (conv?.messages ?? []).map { m in
+                ["role": m.role.rawValue, "agent": m.agentName ?? "", "kind": m.kind ?? "", "text": m.text, "isError": m.isError,
+                 "steps": m.steps.map { ["title": $0.title, "detail": $0.detail, "output": String($0.output.prefix(300)), "done": $0.done] as [String: Any] }] as [String: Any]
+            },
+            "usage": ["in": store.settings.totalInputTokens, "out": store.settings.totalOutputTokens],
+        ]
+        try? JSON.data(dump).write(to: docURL("livetest-\(mode).json"))
     }
 }

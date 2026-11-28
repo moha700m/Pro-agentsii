@@ -127,3 +127,49 @@ struct EngineTests {
         #expect(n.count <= 64)
     }
 }
+
+@MainActor
+struct AutoModeTests {
+    @Test func parsesFencedPlanWithThinking() {
+        let raw = """
+        <think>hmm</think>
+        Sure! ```json
+        {"summary":"فريق صغير","agents":[{"name":"الباحث","role":"يبحث","tools":["web_search","bogus_tool"]}],"steps":[{"id":"s1","agent":"الباحث","task":"ابحث","after":[]}]}
+        ```
+        """
+        let obj = AppStore.parsePlanJSON(raw)
+        #expect(obj != nil)
+        #expect((obj?["agents"] as? [[String: Any]])?.count == 1)
+        #expect(AppStore.parsePlanJSON("no json here") == nil)
+        #expect(AppStore.parsePlanJSON(#"{"foo":1}"#) == nil)
+    }
+
+    @Test func sanitizesAndCapsPlan() {
+        let store = AppStore()
+        var agents: [[String: Any]] = []
+        for i in 0..<6 { agents.append(["name": "A\(i)", "role": "r", "tools": ["calculator", "nope"], "model": "not-a-model"]) }
+        var steps: [[String: Any]] = []
+        for i in 0..<9 { steps.append(["id": "s\(i)", "agent": "A\(i % 6)", "task": "t\(i)", "after": i == 0 ? ["s5"] : ["s\(i - 1)"]]) }
+        var plan = AutoPlan(goal: "g")
+        store.buildPlan(&plan, from: ["summary": "x", "agents": agents, "steps": steps], maxAgents: 3, maxSteps: 4)
+        #expect(plan.agents.count <= 3)
+        #expect(plan.steps.count == 4)
+        #expect(plan.steps[0].after.isEmpty)          // forward reference dropped
+        #expect(plan.steps[1].after == ["s0"])
+        #expect(plan.agents.allSatisfy { $0.toolIDs == ["calculator"] && $0.model == nil })
+        #expect(AutoPlan.estimate(agents: plan.agents, steps: plan.steps) > 0)
+    }
+
+    @Test func detectsNeedsHelp() {
+        #expect(AppStore.needsHelp(in: "done\nNEEDS_HELP: a lawyer") == "a lawyer")
+        #expect(AppStore.needsHelp(in: "all good") == nil)
+    }
+
+    @Test func oldConversationDecodesWithoutMode() throws {
+        let c = Conversation()
+        var obj = try JSONSerialization.jsonObject(with: JSONEncoder().encode(c)) as! [String: Any]
+        obj.removeValue(forKey: "mode")
+        let back = try JSONDecoder().decode(Conversation.self, from: JSONSerialization.data(withJSONObject: obj))
+        #expect(back.isAuto == false)
+    }
+}

@@ -23,6 +23,24 @@ struct SettingsView: View {
                     }
                 }
 
+                Section {
+                    Toggle(isOn: Binding(get: { store.settings.autoStartEnabled }, set: { store.settings.autoStart = $0; store.save() })) {
+                        settingLabel("play.circle", tr("ابدأ الفريق على طول بدون تأكيد", "Start the team without asking"))
+                    }
+                    Stepper(value: Binding(get: { store.settings.maxAutoAgents }, set: { store.settings.autoMaxAgents = $0; store.save() }), in: 1...6) {
+                        settingRow("person.3", tr("أقصى عدد وكلاء", "Max agents"), "\(store.settings.maxAutoAgents)")
+                    }
+                    Stepper(value: Binding(get: { store.settings.maxAutoSteps }, set: { store.settings.autoMaxSteps = $0; store.save() }), in: 1...8) {
+                        settingRow("list.number", tr("أقصى عدد خطوات", "Max steps"), "\(store.settings.maxAutoSteps)")
+                    }
+                } header: {
+                    Text(tr("الوضع التلقائي", "Auto mode"))
+                } footer: {
+                    Text(tr("المنسّق يقرأ مهمتك ويكوّن لها فريق. الحدود تتحكم بالتكلفة، وتشوف تقدير التوكنات قبل ما تبدأ.",
+                            "The orchestrator reads your task and builds a team. Limits keep cost in check; you see a token estimate before starting."))
+                        .font(.plex(12))
+                }
+
                 Section(tr("المظهر واللغة", "Look & language")) {
                     Picker(selection: Binding(get: { store.settings.language }, set: { store.setLanguage($0) })) {
                         ForEach(Lang.allCases) { Text($0.title).tag($0) }

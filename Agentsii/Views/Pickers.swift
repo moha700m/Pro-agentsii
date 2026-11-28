@@ -87,19 +87,22 @@ struct AgentPickerView: View {
     @Environment(\.dismiss) private var dismiss
     var agentID: UUID?
     var groupID: UUID?
-    var onPick: (UUID?, UUID?) -> Void
+    var isAuto: Bool = false
+    var onPick: (UUID?, UUID?, Bool) -> Void
 
     var body: some View {
         NavigationStack {
             List {
                 Section {
+                    row(symbol: "wand.and.stars", tint: 0, title: tr("تلقائي", "Auto"), subtitle: tr("يكوّن فريق وكلاء حسب مهمتك", "Builds an agent team for your task"),
+                        selected: isAuto) { onPick(nil, nil, true); dismiss() }
                     row(symbol: "sparkles", tint: 0, title: tr("المساعد العام", "General assistant"), subtitle: tr("كل الأدوات والمهارات المفعّلة", "All enabled tools and skills"),
-                        selected: agentID == nil && groupID == nil) { onPick(nil, nil); dismiss() }
+                        selected: !isAuto && agentID == nil && groupID == nil) { onPick(nil, nil, false); dismiss() }
                 }
                 if !store.activeAgents.isEmpty {
                     Section(tr("الوكلاء", "Agents")) {
                         ForEach(store.activeAgents) { a in
-                            row(symbol: a.symbol, tint: a.tint, title: a.name, subtitle: a.role, selected: agentID == a.id && groupID == nil) { onPick(a.id, nil); dismiss() }
+                            row(symbol: a.symbol, tint: a.tint, title: a.name, subtitle: a.role, selected: !isAuto && agentID == a.id && groupID == nil) { onPick(a.id, nil, false); dismiss() }
                         }
                     }
                 }
@@ -107,7 +110,7 @@ struct AgentPickerView: View {
                     Section(tr("الفرق", "Teams")) {
                         ForEach(store.groups) { g in
                             row(symbol: "person.3.fill", tint: 5, title: g.name, subtitle: "\(g.memberIDs.count) " + tr("أعضاء", "members") + " · " + g.mode.short,
-                                selected: groupID == g.id) { onPick(nil, g.id); dismiss() }
+                                selected: !isAuto && groupID == g.id) { onPick(nil, g.id, false); dismiss() }
                         }
                     }
                 }
