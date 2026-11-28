@@ -13,3 +13,8 @@ next-env.d.ts
 test-results/
 playwright-report/
 *.tsbuildinfo
+
+# Workflow local world data
+.workflow-data/
+.well-known/workflow/
+apps/web/app/.well-known/workflow/

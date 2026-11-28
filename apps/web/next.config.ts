@@ -1,4 +1,5 @@
 import type { NextConfig } from "next";
+import { withWorkflow } from "workflow/next";
 
 const securityHeaders = [
   { key: "X-Content-Type-Options", value: "nosniff" },
@@ -11,9 +12,10 @@ const securityHeaders = [
 const config: NextConfig = {
   transpilePackages: ["@agentsii/core", "@agentsii/db"],
   poweredByHeader: false,
+  agentRules: false,
   async headers() {
     return [{ source: "/:path*", headers: securityHeaders }];
   },
 };
 
-export default config;
+export default withWorkflow(config);

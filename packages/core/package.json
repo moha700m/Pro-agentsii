@@ -8,7 +8,9 @@
     ".": "./src/index.ts",
     "./crypto": "./src/crypto.ts",
     "./providers": "./src/providers.ts",
-    "./net": "./src/net.ts"
+    "./net": "./src/net.ts",
+    "./calc": "./src/calc.ts",
+    "./team": "./src/team.ts"
   },
   "scripts": {
     "typecheck": "tsc -p tsconfig.json",

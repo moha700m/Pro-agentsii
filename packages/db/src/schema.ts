@@ -93,6 +93,13 @@ export const agent = pgTable("agent", {
   model: text("model"),
   /** Enabled tool ids + per-tool config (phase 2 runtime). */
   tools: jsonb("tools").$type<Array<{ id: string; config?: Record<string, unknown> }>>().notNull().default([]),
+  /** Skill ids attached to this agent. */
+  skills: jsonb("skills").$type<string[]>().notNull().default([]),
+  /** MCP server ids this agent may use. */
+  mcpServers: jsonb("mcp_servers").$type<string[]>().notNull().default([]),
+  /** Tool approval: "ask" pauses before risky tools, "auto" runs read-only tools without asking. */
+  approval: text("approval").notNull().default("ask"),
+  icon: text("icon"),
   createdAt: createdAt(),
   updatedAt: updatedAt(),
 }, (t) => [index("agent_user_idx").on(t.userId)]);
@@ -134,6 +141,11 @@ export const run = pgTable("run", {
   conversationId: text("conversation_id").references(() => conversation.id, { onDelete: "cascade" }),
   kind: text("kind").notNull().default("chat"),
   status: runStatus("status").notNull().default("queued"),
+  /** Durable Workflow run id (resumable stream + approvals). */
+  workflowRunId: text("workflow_run_id"),
+  /** Assistant message id this run streams into. */
+  messageId: text("message_id"),
+  agentId: text("agent_id"),
   provider: text("provider"),
   model: text("model"),
   inputTokens: integer("input_tokens"),
@@ -142,7 +154,72 @@ export const run = pgTable("run", {
   startedAt: timestamp("started_at", { withTimezone: true }),
   finishedAt: timestamp("finished_at", { withTimezone: true }),
   createdAt: createdAt(),
-}, (t) => [index("run_user_created_idx").on(t.userId, t.createdAt)]);
+}, (t) => [index("run_user_created_idx").on(t.userId, t.createdAt), index("run_workflow_idx").on(t.workflowRunId)]);
+
+/** Every tool call that needed a human decision (audit trail + pending list). */
+export const toolApproval = pgTable("tool_approval", {
+  id: id(),
+  userId: text("user_id").notNull().references(() => user.id, { onDelete: "cascade" }),
+  runId: text("run_id").notNull().references(() => run.id, { onDelete: "cascade" }),
+  workflowRunId: text("workflow_run_id").notNull(),
+  toolCallId: text("tool_call_id").notNull(),
+  toolName: text("tool_name").notNull(),
+  input: jsonb("input").$type<unknown>(),
+  status: text("status").notNull().default("pending"),
+  decidedAt: timestamp("decided_at", { withTimezone: true }),
+  createdAt: createdAt(),
+}, (t) => [uniqueIndex("tool_approval_call_idx").on(t.workflowRunId, t.toolCallId), index("tool_approval_user_idx").on(t.userId, t.status)]);
+
+/* ───────────── Skills ───────────── */
+
+export const skill = pgTable("skill", {
+  id: id(),
+  userId: text("user_id").notNull().references(() => user.id, { onDelete: "cascade" }),
+  slug: text("slug").notNull(),
+  name: text("name").notNull(),
+  summary: text("summary").notNull().default(""),
+  instructions: text("instructions").notNull(),
+  enabled: boolean("enabled").notNull().default(true),
+  createdAt: createdAt(),
+  updatedAt: updatedAt(),
+}, (t) => [uniqueIndex("skill_user_slug_idx").on(t.userId, t.slug)]);
+
+/* ───────────── Remote MCP servers (per user) ───────────── */
+
+export const mcpServer = pgTable("mcp_server", {
+  id: id(),
+  userId: text("user_id").notNull().references(() => user.id, { onDelete: "cascade" }),
+  name: text("name").notNull(),
+  url: text("url").notNull(),
+  /** none | bearer | oauth */
+  authType: text("auth_type").notNull().default("none"),
+  /** Encrypted JSON: { bearer? , oauth: { client, tokens, verifier, state, as } } */
+  secret: text("secret"),
+  /** sha256 of the pending OAuth `state`, to find the row on callback. */
+  oauthStateHash: text("oauth_state_hash"),
+  status: text("status").notNull().default("new"),
+  /** Cached tool list: [{ name, description }] for the UI/planner. */
+  tools: jsonb("tools").$type<Array<{ name: string; description?: string }>>().notNull().default([]),
+  enabled: boolean("enabled").notNull().default(true),
+  lastError: text("last_error"),
+  createdAt: createdAt(),
+  updatedAt: updatedAt(),
+}, (t) => [index("mcp_server_user_idx").on(t.userId), index("mcp_server_state_idx").on(t.oauthStateHash)]);
+
+/* ───────────── API tokens (iOS app / scripts) ───────────── */
+
+export const apiToken = pgTable("api_token", {
+  id: id(),
+  userId: text("user_id").notNull().references(() => user.id, { onDelete: "cascade" }),
+  name: text("name").notNull(),
+  /** First chars shown in the UI, e.g. "agsk_ab12". */
+  prefix: text("prefix").notNull(),
+  /** sha256(token) hex. The token itself is shown once and never stored. */
+  tokenHash: text("token_hash").notNull().unique(),
+  lastUsedAt: timestamp("last_used_at", { withTimezone: true }),
+  expiresAt: timestamp("expires_at", { withTimezone: true }),
+  createdAt: createdAt(),
+}, (t) => [index("api_token_user_idx").on(t.userId)]);
 
 /* ───────────── Knowledge base (pgvector) — used from phase 3 ───────────── */
 

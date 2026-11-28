@@ -1,4 +1,3 @@
-import "server-only";
 
 function required(name: string): string {
   const v = process.env[name];

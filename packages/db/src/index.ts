@@ -3,7 +3,7 @@ import { Pool } from "pg";
 import * as schema from "./schema";
 
 export * from "./schema";
-export { and, asc, desc, eq, inArray, isNull, sql } from "drizzle-orm";
+export { and, asc, desc, eq, inArray, isNull, or, sql } from "drizzle-orm";
 
 export type Db = NodePgDatabase<typeof schema>;
 

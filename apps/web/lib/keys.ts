@@ -1,4 +1,3 @@
-import "server-only";
 import {
   assertSafeOutboundUrl, decryptSecret, encryptSecret, getProvider, keyringFromEnv, secretAad, type Keyring,
 } from "@agentsii/core";
@@ -79,4 +78,18 @@ export async function resolveKey(userId: string, provider: string): Promise<{ ap
   const apiKey = decryptSecret(row.ciphertext, aadFor(userId, row.provider, row.id), keyring());
   void db().update(providerKey).set({ lastUsedAt: new Date() }).where(eq(providerKey.id, row.id)).catch(() => {});
   return { apiKey, baseUrl: row.baseUrl };
+}
+
+/** Encrypts any JSON blob for one user + purpose (MCP tokens, OAuth state…). */
+export function sealJson(userId: string, purpose: string, value: unknown): string {
+  return encryptSecret(JSON.stringify(value), secretAad(userId, purpose), keyring());
+}
+
+export function openJson<T>(userId: string, purpose: string, sealed: string | null | undefined): T | null {
+  if (!sealed) return null;
+  try {
+    return JSON.parse(decryptSecret(sealed, secretAad(userId, purpose), keyring())) as T;
+  } catch {
+    return null;
+  }
 }

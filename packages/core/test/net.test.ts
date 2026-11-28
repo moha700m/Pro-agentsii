@@ -32,3 +32,12 @@ describe("model ids", () => {
     expect(isValidModelId("")).toBe(false);
   });
 });
+
+describe("dev mode still blocks metadata", () => {
+  it("rejects link-local even with allowPrivate", async () => {
+    const { assertSafeOutboundUrl } = await import("../src/net");
+    await expect(assertSafeOutboundUrl("http://169.254.169.254/latest", { allowPrivate: true })).rejects.toThrow();
+    await expect(assertSafeOutboundUrl("http://metadata.google.internal/", { allowPrivate: true })).rejects.toThrow();
+    await expect(assertSafeOutboundUrl("http://127.0.0.1:4010/v1", { allowPrivate: true })).resolves.toBeTruthy();
+  });
+});

@@ -43,6 +43,14 @@ export function isPrivateAddress(ip: string): boolean {
   return true;
 }
 
+/** 169.254.0.0/16 and fe80::/10 — where cloud metadata services live. */
+export function isLinkLocal(ip: string): boolean {
+  const v = ip.toLowerCase();
+  const mapped = /^::ffff:(\d+\.\d+\.\d+\.\d+)$/.exec(v);
+  const v4 = mapped ? mapped[1]! : v;
+  return /^169\.254\./.test(v4) || /^fe[89ab]/.test(v);
+}
+
 export interface UrlPolicy {
   /** Allow http:// and private/loopback hosts (local dev and tests only). */
   allowPrivate?: boolean;
@@ -59,6 +67,11 @@ export async function assertSafeOutboundUrl(raw: string, policy: UrlPolicy = {})
   if (url.username || url.password) throw new UnsafeUrlError("credentials in URL are not allowed");
   if (policy.allowPrivate) {
     if (url.protocol !== "https:" && url.protocol !== "http:") throw new UnsafeUrlError("only http(s) URLs");
+    // Even in dev, never reach cloud metadata / link-local endpoints.
+    const h = url.hostname.replace(/^\[|\]$/g, "");
+    if (/^metadata(\.google)?\.internal$/i.test(h)) throw new UnsafeUrlError("metadata host");
+    const resolved = isIP(h) ? [{ address: h }] : await lookup(h, { all: true }).catch(() => []);
+    for (const a of resolved) if (isLinkLocal(a.address)) throw new UnsafeUrlError("link-local address");
     return url;
   }
   if (url.protocol !== "https:") throw new UnsafeUrlError("only https URLs are allowed");
