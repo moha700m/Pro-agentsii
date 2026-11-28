@@ -133,7 +133,7 @@ enum LiveTest {
             ?? "كم الساعة الحين في الرياض؟ استخدم أداة الوقت، وبعدها احسب 1250*3.75 بالحاسبة، وجاوب بسطرين باللهجة السعودية."
         store.send(prompt, in: convID)
         // Wait for the run to finish, then dump the transcript so CI can assert on it.
-        for _ in 0..<180 {
+        for _ in 0..<(groupMode ? 420 : 180) {
             try? await Task.sleep(nanoseconds: 500_000_000)
             if !store.running.contains(convID) { break }
         }
