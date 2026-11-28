@@ -110,6 +110,18 @@ jobs:
           xcrun simctl io "$UDID" screenshot "shots/19-live-done.png"
           cp "$DATA/Documents/livetest.json" shots/livetest.json || echo '{}' > shots/livetest.json
           cat shots/livetest.json
+          # Live: supervised team (supervisor plan -> 2 members -> synthesis)
+          xcrun simctl terminate "$UDID" $BUNDLE || true
+          rm -f "$DATA/Documents/livetest-group.json"
+          xcrun simctl launch "$UDID" $BUNDLE -resetData YES -onboarded YES -liveTest YES -liveMode group -lang ar -theme dark
+          for i in $(seq 1 90); do
+            [ -f "$DATA/Documents/livetest-group.json" ] && break
+            sleep 2
+          done
+          sleep 2
+          xcrun simctl io "$UDID" screenshot "shots/20-live-team.png"
+          cp "$DATA/Documents/livetest-group.json" shots/livetest-group.json || echo '{}' > shots/livetest-group.json
+          cat shots/livetest-group.json
           sips -g pixelWidth -g pixelHeight shots/03-chat.png
 
       - name: Upload screenshots

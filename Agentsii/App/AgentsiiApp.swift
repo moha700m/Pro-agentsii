@@ -104,12 +104,32 @@ struct MainTabs: View {
 enum LiveTest {
     static func runIfRequested(_ store: AppStore) async {
         guard UserDefaults.standard.bool(forKey: "liveTest") else { return }
-        let convID = DemoData.prepareLiveTest(into: store)
+        let groupMode = UserDefaults.standard.string(forKey: "liveMode") == "group"
+        var convID = DemoData.prepareLiveTest(into: store)
+        if groupMode {
+            var analyst = Agent(name: "المحلل")
+            analyst.role = "يحلل الفكرة ويطلع أقوى ميزة"
+            analyst.systemPrompt = "أنت محلل منتجات. جاوب بثلاث نقاط قصيرة فقط."
+            analyst.toolIDs = []
+            analyst.tint = 1
+            analyst.symbol = "chart.line.uptrend.xyaxis"
+            var writer = Agent(name: "الكاتب")
+            writer.role = "يكتب إعلان قصير باللهجة السعودية"
+            writer.systemPrompt = "أنت كاتب إعلانات سعودي. اكتب سطرين فقط بدون إيموجي."
+            writer.toolIDs = []
+            writer.tint = 3
+            writer.symbol = "pencil.and.scribble"
+            store.agents = [analyst, writer]
+            let g = AgentGroup(name: "فريق الإطلاق", sharedPrompt: "نطلق تطبيق agentsii", memberIDs: [analyst.id, writer.id], mode: .sequential)
+            store.groups = [g]
+            store.conversations.removeAll()
+            convID = store.newConversation(groupID: g.id)
+        }
         if let server = store.mcpServers.first { await store.refreshMCPTools(server.id) }
         store.selectedTab = .chats
         store.openConversationID = convID
         try? await Task.sleep(nanoseconds: 800_000_000)
-        let prompt = UserDefaults.standard.string(forKey: "livePrompt")
+        let prompt = groupMode ? "اكتبوا لي إعلان قصير لتطبيق agentsii (وكلاء ذكاء اصطناعي بمفاتيحك أنت)" : UserDefaults.standard.string(forKey: "livePrompt")
             ?? "كم الساعة الحين في الرياض؟ استخدم أداة الوقت، وبعدها احسب 1250*3.75 بالحاسبة، وجاوب بسطرين باللهجة السعودية."
         store.send(prompt, in: convID)
         // Wait for the run to finish, then dump the transcript so CI can assert on it.
@@ -122,11 +142,11 @@ enum LiveTest {
             "mcpTools": store.mcpServers.first?.tools.count ?? 0,
             "mcpStatus": store.mcpServers.first?.lastStatus ?? "",
             "messages": (conv?.messages ?? []).map { m in
-                ["role": m.role.rawValue, "text": m.text, "isError": m.isError,
+                ["role": m.role.rawValue, "agent": m.agentName ?? "", "text": m.text, "isError": m.isError,
                  "steps": m.steps.map { ["title": $0.title, "detail": $0.detail, "output": String($0.output.prefix(300)), "done": $0.done] as [String: Any] }] as [String: Any]
             },
         ]
-        let url = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0].appendingPathComponent("livetest.json")
+        let url = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0].appendingPathComponent(groupMode ? "livetest-group.json" : "livetest.json")
         try? JSON.data(dump).write(to: url)
     }
 }

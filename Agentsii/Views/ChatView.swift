@@ -53,10 +53,14 @@ struct ChatView: View {
                 .onChange(of: scrollSignature) { _, _ in
                     proxy.scrollTo("bottom", anchor: .bottom)
                 }
-                .onAppear { proxy.scrollTo("bottom", anchor: .bottom) }
+                .onAppear {
+                    proxy.scrollTo("bottom", anchor: .bottom)
+                    Task { try? await Task.sleep(nanoseconds: 250_000_000); proxy.scrollTo("bottom", anchor: .bottom) }
+                }
             }
         }
         .safeAreaInset(edge: .bottom, spacing: 0) { composer }
+        .toolbar(.hidden, for: .tabBar)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .principal) { header }
@@ -181,8 +185,15 @@ struct ChatView: View {
             .glass(radius: 24)
         }
         .padding(.horizontal, 12)
-        .padding(.top, 6)
+        .padding(.top, 10)
         .padding(.bottom, 6)
+        .background(
+            LinearGradient(stops: [.init(color: Palette.bg.opacity(0), location: 0),
+                                   .init(color: Palette.bg.opacity(0.94), location: 0.28),
+                                   .init(color: Palette.bg, location: 1)],
+                           startPoint: .top, endPoint: .bottom)
+                .ignoresSafeArea(edges: .bottom)
+        )
         .animation(Motion.snappy, value: attachment?.name)
     }
 
