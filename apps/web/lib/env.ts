@@ -13,5 +13,7 @@ export const env = {
   get allowPrivateEndpoints() { return process.env.AGENTSII_ALLOW_PRIVATE_ENDPOINTS === "1" && process.env.VERCEL_ENV !== "production"; },
   /** Local/CI e2e only: relaxes auth rate limits. Ignored on Vercel. */
   get testMode() { return process.env.AGENTSII_TEST_MODE === "1" && !process.env.VERCEL_ENV; },
+  /** When sign-ups are closed, only these emails may still register (comma-separated). */
+  get ownerEmails() { return (process.env.AGENTSII_OWNER_EMAILS ?? "").split(",").map((e) => e.trim().toLowerCase()).filter(Boolean); },
   get signupsOpen() { return process.env.AGENTSII_SIGNUPS !== "closed"; },
 };

@@ -19,6 +19,7 @@
   },
   "devDependencies": {
     "@agentsii/core": "workspace:*",
+    "@neondatabase/serverless": "^1.2.2",
     "@types/node": "^24.19.4",
     "@types/pg": "^8.23.1",
     "drizzle-kit": "^0.31.11",

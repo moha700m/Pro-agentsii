@@ -1,5 +1,6 @@
 import "server-only";
 import { betterAuth } from "better-auth";
+import { APIError } from "better-auth/api";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
 import { nextCookies } from "better-auth/next-js";
 import { account, session, user, verification } from "@agentsii/db";
@@ -14,7 +15,8 @@ export const auth = betterAuth({
   emailAndPassword: {
     enabled: true,
     minPasswordLength: 10,
-    disableSignUp: !env.signupsOpen,
+    // Closed mode: sign-up stays available only for the owner allowlist (AGENTSII_OWNER_EMAILS).
+    disableSignUp: !env.signupsOpen && env.ownerEmails.length === 0,
   },
   session: {
     expiresIn: 60 * 60 * 24 * 30,
@@ -24,6 +26,18 @@ export const auth = betterAuth({
   rateLimit: { enabled: !env.testMode, window: 60, max: 30, customRules: { "/sign-in/email": { window: 60, max: 5 }, "/sign-up/email": { window: 60, max: 3 } } },
   advanced: { useSecureCookies: env.authUrl.startsWith("https://") },
   telemetry: { enabled: false },
+  databaseHooks: {
+    user: {
+      create: {
+        before: async (u) => {
+          if (!env.signupsOpen && !env.ownerEmails.includes(u.email.toLowerCase())) {
+            throw new APIError("FORBIDDEN", { message: "Sign-ups are closed." });
+          }
+          return { data: u };
+        },
+      },
+    },
+  },
   plugins: [nextCookies()],
 });
 
