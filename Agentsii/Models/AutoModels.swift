@@ -1,9 +1,4 @@
 import Foundation
-import UIKit
-
-enum UIImageSymbolCheck {
-    static func exists(_ name: String) -> Bool { UIImage(systemName: name) != nil }
-}
 
 /// An agent proposed by the orchestrator for one task.
 struct AutoAgentSpec: Codable, Hashable, Identifiable {
