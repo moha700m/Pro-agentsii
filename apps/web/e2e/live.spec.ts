@@ -40,7 +40,9 @@ test("live: closed sign-ups, tool run and auto-team on a free model", async ({ p
   const tool = page.getByTestId("tool-part").first();
   await expect(tool).toHaveAttribute("data-state", "output-available", { timeout: 120_000 });
   await expect(page.getByPlaceholder(/اكتب رسالتك|Message agentsii/)).toBeEnabled({ timeout: 120_000 });
-  await expect(page.locator('[data-role="assistant"]').last()).toContainText(/69[,٬]?104|٦٩[,٬]?١٠٤/, { timeout: 30_000 });
+  await page.waitForURL(/\/chat\/[0-9a-f-]{36}$/, { timeout: 120_000 });
+  await expect(page.locator('[data-role="assistant"] .prose-chat').last()).toContainText(/69[,٬]?104|٦٩[,٬]?١٠٤/, { timeout: 30_000 });
+  await page.waitForTimeout(2000);
   if (shots) await page.screenshot({ path: `${shots}/live-02-tool.png` });
 
   await page.goto("/chat");
@@ -49,7 +51,22 @@ test("live: closed sign-ups, tool run and auto-team on a free model", async ({ p
   await page.getByPlaceholder(/اكتب رسالتك|Message agentsii/).fill("خطط ونفذ بفريق: احسب 15% من 2400، واكتب جملتين عن فائدة الادخار");
   await page.keyboard.press("Enter");
   const team = page.getByTestId("team-card").last();
-  await expect(team).toHaveAttribute("data-status", "done", { timeout: 240_000 });
+  // Members may call web_fetch, which waits on the approval gate: allow the first two, deny the rest.
+  let decided = 0;
+  const deadline = Date.now() + 240_000;
+  while ((await team.getAttribute("data-status").catch(() => null)) !== "done") {
+    if (Date.now() > deadline) throw new Error("team did not finish");
+    const card = page.getByTestId("approval-card").first();
+    if (await card.isVisible().catch(() => false)) {
+      if (decided === 1 && shots) await page.screenshot({ path: `${shots}/live-03-team-approval.png` });
+      await card.getByRole("button", { name: decided < 2 ? /اسمح|Allow/ : /ارفض|Deny/ }).click();
+      decided++;
+      await page.waitForTimeout(1500);
+    } else await page.waitForTimeout(1000);
+  }
   await expect(page.getByPlaceholder(/اكتب رسالتك|Message agentsii/)).toBeEnabled({ timeout: 120_000 });
-  if (shots) await page.screenshot({ path: `${shots}/live-03-team.png`, fullPage: true });
+  await page.waitForTimeout(2000);
+  if (shots) await page.screenshot({ path: `${shots}/live-04-team.png` });
+  await team.scrollIntoViewIfNeeded();
+  if (shots) await page.screenshot({ path: `${shots}/live-05-team-card.png` });
 });
